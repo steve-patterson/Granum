@@ -1,13 +1,12 @@
-//! Suite-format errors (spec v0.1 §4.1): a malformed claim is refused before any
-//! checking. This is a separate class from the 25 kernel [`ErrorCode`]s — a
-//! format error is never a kernel verdict and never a pass.
+//! Claim-format errors: a malformed claim is refused before any checking.
+//! This is a separate class from the 25 kernel [`ErrorCode`]s — a format error
+//! is never a kernel verdict and never a pass.
 //!
 //! [`ErrorCode`]: crate::ErrorCode
 
 use std::fmt;
 
-/// A malformed suite entry (e.g. a bare-integer `exhaustive`, an unknown `holds`
-/// name, a claim-level `uses_hypotheses`).
+/// A malformed JSON claim (missing/unexpected field, bad type, float token, etc.).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormatError {
     /// What is wrong, in words.

@@ -31,7 +31,10 @@
         { "$ref": "#/$defs/claim_rescale" },
         { "$ref": "#/$defs/claim_symmetry" },
         { "$ref": "#/$defs/claim_transport" },
-        { "$ref": "#/$defs/claim_abstraction" }
+        { "$ref": "#/$defs/claim_abstraction" },
+        { "$ref": "#/$defs/claim_estimate" },
+        { "$ref": "#/$defs/claim_order" },
+        { "$ref": "#/$defs/claim_chromo" }
       ]
     }
   },
@@ -365,6 +368,113 @@
           }
         },
         "target": { "type": "object" }
+      }
+    },
+    "est_operand": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["exact"],
+          "properties": {
+            "exact": { "$ref": "#/$defs/rational" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value", "n", "interval"],
+          "properties": {
+            "value": { "$ref": "#/$defs/rational" },
+            "n": { "type": "integer", "minimum": 1 },
+            "interval": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "$ref": "#/$defs/rational" }
+            },
+            "label": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value", "n", "estimator", "params"],
+          "properties": {
+            "value": { "$ref": "#/$defs/rational" },
+            "n": { "type": "integer", "minimum": 1 },
+            "estimator": { "type": "string", "minLength": 1 },
+            "params": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/rational" }
+            },
+            "label": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "claim_estimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "op", "lhs", "rhs"],
+      "properties": {
+        "method": { "const": "estimate" },
+        "op": { "enum": ["le", "lt", "eq"] },
+        "lhs": { "$ref": "#/$defs/est_operand" },
+        "rhs": { "$ref": "#/$defs/est_operand" },
+        "expect": { "enum": ["true", "false", "undetermined"] }
+      }
+    },
+    "claim_order": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "matrix"],
+      "properties": {
+        "method": { "const": "order" },
+        "kind": { "enum": ["reflexive", "strict"] },
+        "matrix": { "$ref": "#/$defs/bit_matrix" },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "height": { "type": "integer", "minimum": 0 },
+            "width": { "type": "integer", "minimum": 0 },
+            "links": { "type": "integer", "minimum": 0 },
+            "bd_action": { "type": "integer" },
+            "linear_extensions": { "type": "integer", "minimum": 0 },
+            "max_antichains": { "type": "integer", "minimum": 0 },
+            "automorphisms": { "type": "integer", "minimum": 0 },
+            "ordering_fraction": { "$ref": "#/$defs/rational" }
+          }
+        }
+      }
+    },
+    "claim_chromo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "op", "a", "b"],
+      "properties": {
+        "method": { "const": "chromo" },
+        "op": {
+          "enum": [
+            "Q_b",
+            "Q_r",
+            "Q_g",
+            "s_b",
+            "s_r",
+            "s_g",
+            "q_h",
+            "S_h",
+            "sline_b",
+            "sline_r",
+            "sline_g",
+            "det2"
+          ]
+        },
+        "a": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/rational" } },
+        "b": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/rational" } },
+        "expect": { "$ref": "#/$defs/rational" }
       }
     }
   }

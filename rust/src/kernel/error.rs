@@ -7,8 +7,7 @@
 
 use core::fmt;
 
-/// The spec's error codes. The first ten are the suite's; the rest are the
-/// spec's `[suite+]` additions.
+/// Typed kernel error codes (`docs/SPEC.md` §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ErrorCode {
     /// Division by a value with no nonzero derivation (or that is zero).
@@ -33,35 +32,35 @@ pub enum ErrorCode {
     CertificateInvalid(CertDetail),
     /// A literal is not in canonical form (e.g. residue ≥ p in F[p]).
     NotCanonical,
-    /// Operands of `+`, `−`, `≤`, `=` have different grains. [suite+]
+    /// Operands of `+`, `−`, `≤`, `=` have different grains.
     GrainMismatch,
-    /// Operands of `+`, `−`, `≤` have different measure kinds. [suite+]
+    /// Operands of `+`, `−`, `≤` have different measure kinds.
     KindMismatch,
-    /// Declared and inferred widths/sizes disagree. [suite+]
+    /// Declared and inferred widths/sizes disagree.
     WidthMismatch,
-    /// A non-total construct (unbounded run, missing bound). [suite+]
+    /// A non-total construct (unbounded run, missing bound).
     NonTotal,
-    /// A floating-point/decimal literal. [suite+] (In Rust: a lint/compile error.)
+    /// A floating-point/decimal literal. (In Rust: a lint/compile error.)
     FloatLiteral,
-    /// An unbounded quantifier. [suite+] (Unrepresentable in this API.)
+    /// An unbounded quantifier. (Unrepresentable in this API.)
     UnboundedQuantifier,
-    /// An estimate used where an exact value is required. [suite+] (In Rust: a compile error.)
-    /// v0.2 (ADDENDUM A4.5): an Undetermined comparison carries the detail
-    /// [`EstDetail::Undetermined`] (`EstimateAsExact[undetermined]`); other causes carry none.
+    /// An estimate used where an exact value is required. (In Rust: a compile error.)
+    /// An Undetermined comparison carries the detail [`EstDetail::Undetermined`]
+    /// (`EstimateAsExact[undetermined]`); other causes carry none.
     EstimateAsExact(Option<EstDetail>),
-    /// A declared process invariant failed. [suite+]
+    /// A declared process invariant failed.
     InvariantFails,
-    /// A declared bounded-liveness property failed. [suite+]
+    /// A declared bounded-liveness property failed.
     LivenessFails,
-    /// A liveness claim was declared without a bound. [spec ruling]
+    /// A liveness claim was declared without a bound.
     UnboundedLiveness,
-    /// An uncertified relation was used where an `Order` is required. [spec ruling]
+    /// An uncertified relation was used where an `Order` is required.
     /// (In this crate it is mostly a compile error: functions take `&Order`.)
     UncertifiedOrder,
     /// A process input violates the step's precondition (bad input; bad *states*
-    /// are `InvariantFails`). [spec ruling]
+    /// are `InvariantFails`).
     PreconditionFails,
-    /// An `Est` has no producer-declared bound (spec §6.2).
+    /// An `Est` has no producer-declared bound.
     UndeclaredBound,
     /// Cross-site operation, rotation, or congruence invoked without a sealed `SymCert` / `TransportCert`.
     UndeclaredSymmetry,
@@ -69,8 +68,7 @@ pub enum ErrorCode {
     UndeclaredAbstraction,
 }
 
-/// Detail of an `EstimateAsExact` (v0.2, ADDENDUM A4.5: `undetermined` joins the
-/// spec §4.2 detail tags).
+/// Detail of an `EstimateAsExact`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum EstDetail {
     /// `undetermined`: a three-valued comparison neither held nor failed.
@@ -86,8 +84,7 @@ impl EstDetail {
     }
 }
 
-/// Which part of a certificate failed (required on `CertificateInvalid`).
-/// The 21 tags are the suites' short tags (spec §4.2 + `sos`/`ident`/`grid` + v0.3 tags).
+/// Which part of a certificate failed (required on `CertificateInvalid`; 21 tags, no catch-all).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum CertDetail {
     /// `refl`: POCert reflexivity, some `¬R[i][i]`.

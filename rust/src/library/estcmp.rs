@@ -1,7 +1,7 @@
-//! Est comparisons (v0.2): one comparison path for exact values and
-//! estimates. Each side is a centre `c` and a squared half-width `h²` (both
-//! exact rationals); an exact value has `h² = 0`; an interval `[lo, hi]` has
-//! `c = (lo+hi)/2`, `h² = ((hi−lo)/2)²`.
+//! Est comparisons: one comparison path for exact values and estimates. Each
+//! side is a centre `c` and a squared half-width `h²` (both exact rationals);
+//! an exact value has `h² = 0`; an interval `[lo, hi]` has `c = (lo+hi)/2`,
+//! `h² = ((hi−lo)/2)²`.
 //!
 //! With `d = c2 − c1` and `a = d² − h1² − h2²`, `r1 ≤ r2` over the whole spans
 //! (`c1 + h1 ≤ c2 − h2`) is certified iff `d ≥ 0`, `a ≥ 0` and `a² ≥ 4·h1²·h2²`
@@ -34,7 +34,7 @@ impl Span {
     }
 
     /// Centre `c` with half-width `h ≥ 0`, converted exactly to `h² = h·h`
-    /// (ADDENDUM A4.2; `CertificateInvalid[est-bound]` if `h < 0`).
+    /// (`CertificateInvalid[est-bound]` if `h < 0`).
     pub fn from_half_width(c: Rat, h: Rat) -> KResult<Span> {
         if h < Rat::ZERO {
             return cert_err(CertDetail::EstBound, format!("half-width {h} < 0"));
@@ -124,9 +124,8 @@ pub fn eq(a: &Span, b: &Span) -> KResult<Tri> {
     Ok(tri(yes, lt_cert(a, b)? || lt_cert(b, a)?))
 }
 
-/// Dispatch on [`EstCmp`] (`r1 OP r2`). The v0.2 vocabulary is exactly
-/// `le`, `lt`, `eq` (spec-owner ruling): there is no `ge`/`gt`; write
-/// `le(r2, r1)` / `lt(r2, r1)` instead.
+/// Dispatch on [`EstCmp`] (`r1 OP r2`). The vocabulary is exactly `le`, `lt`,
+/// `eq`: there is no `ge`/`gt`; write `le(r2, r1)` / `lt(r2, r1)` instead.
 pub fn cmp(op: EstCmp, a: &Span, b: &Span) -> KResult<Tri> {
     match op {
         EstCmp::Le => le(a, b),

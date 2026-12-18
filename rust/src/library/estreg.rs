@@ -7,10 +7,8 @@
 //! h² = h·h, A4.2), or a `half_width_sq` h². The certificate is a sealed
 //! [`RegCert`] that only this module can create.
 //!
-//! Neither schema nor suite carries a machine-readable registry; the only entry
-//! the suites and `verify_v02.py` know is `bernoulli` (param `r`), which has no
-//! certified half-width until the post-freeze registry change (A3). Its value
-//! r(1−r) is a variance, not a bound.
+//! Currently a static in-crate table containing `bernoulli` (param `r`), whose
+//! value `r(1−r)` is a variance rather than a certified half-width.
 
 use crate::kernel::error::{cert_err, err, CertDetail, ErrorCode, KResult};
 use crate::kernel::estimate::{Bound, EstimatorBound, RegCert};

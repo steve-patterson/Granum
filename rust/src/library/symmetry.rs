@@ -1,5 +1,5 @@
 //! Sealed spatial symmetry, path-indexed transport, kinded rationals, and
-//! library-level geometry presets (v0.3).
+//! library-level geometry presets.
 //!
 //! No rotational isotropy or translational homogeneity is assumed by default:
 //! spaces are `Fin[m]` site tables (`m = 1` is homogeneous), symmetries are

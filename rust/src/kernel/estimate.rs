@@ -56,8 +56,8 @@ pub trait EstValue: Clone {
     fn est_nonneg(&self) -> bool;
 }
 
-/// A comparison `r1 OP r2` (v0.2 vocabulary, exactly `le`, `lt`, `eq`; spec-owner
-/// ruling: there is no `ge`/`gt`, swap the arguments of `le`/`lt` instead).
+/// A comparison `r1 OP r2` (vocabulary: `le`, `lt`, `eq`; there is no `ge`/`gt`,
+/// swap the arguments of `le`/`lt` instead).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EstCmp {
     /// `r1 ≤ r2`
@@ -100,7 +100,7 @@ pub enum Tri {
 
 impl Tri {
     /// The exact Boolean of a decided comparison. `Undetermined` never satisfies
-    /// a claim (true or false): it is `EstimateAsExact[undetermined]` (ADDENDUM A4.5).
+    /// a claim (true or false): it is `EstimateAsExact[undetermined]`.
     pub fn holds(self) -> KResult<bool> {
         match self {
             Tri::True => Ok(true),
@@ -114,8 +114,8 @@ impl Tri {
 }
 
 /// A certified squared half-width that only the estimator registry
-/// (`library::estreg`) can create (ADDENDUM A4.3: a bound written in a claim is
-/// not a certificate). Bound to `(name, params, n, value, h2)` and sealed: no
+/// (`library::estreg`) can create (a bound written in a claim is not a
+/// certificate). Bound to `(name, params, n, value, h2)` and sealed: no
 /// public constructor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegCert<T> {

@@ -106,7 +106,7 @@ Every request is a single strict RFC 8259 JSON object (no duplicate keys, no tra
 ```
 
 - Supported `spec: "0.4"` methods: `determines`, `endpoints`.
-- Supported `spec: "0.5"` methods: `determines`, `endpoints`, `commutes`, `direct_support`, `truncate`, `rescale`, `symmetry`, `transport`, `abstraction`.
+- Supported `spec: "0.5"` methods: `determines`, `endpoints`, `commutes`, `direct_support`, `truncate`, `rescale`, `symmetry`, `transport`, `abstraction`, `estimate`, `order`, `chromo`.
 - A `"0.5"` method submitted under `"spec": "0.4"`, an unknown `"spec"` string, or an unknown `"method"` string returns `verdict: "skip"` (exit `3`, `report: null`).
 - Missing or extra keys anywhere in the envelope or closed method objects return `verdict: "format_error"` (exit `2`, `report: null`).
 
@@ -117,7 +117,7 @@ Every request is a single strict RFC 8259 JSON object (no duplicate keys, no tra
 {
   "id": "<request id | null>",
   "partial": false,
-  "verdict": "pass" | "reject" | "skip" | "format_error" | "internal_error",
+  "verdict": "pass" | "reject" | "undetermined" | "skip" | "format_error" | "internal_error",
   "tag": "<ErrorCode tag | null>",
   "reason": "<concise explanation>",
   "report": { ... } | null,
@@ -127,23 +127,25 @@ Every request is a single strict RFC 8259 JSON object (no duplicate keys, no tra
 
 | `verdict` | Meaning | Exit Code |
 |---|---|---:|
-| `pass` | Claim verified (`holds: true` for preservation methods; certificate verified for geometry/abstraction). | `0` |
-| `reject` | Claim refuted with a canonical witness (`report.holds: false`, `tag: null`), or a kernel invariant/certificate failed (`tag` set, `report: null`). | `0` |
+| `pass` | Claim verified (`holds: true` for preservation methods; certificate/quantity verified for geometry, order, estimate, or chromo). | `0` |
+| `reject` | Preservation claim refuted with canonical witness (`report.holds: false`, `tag: null`), computed result differed from `expect`, or a kernel invariant/certificate failed (`tag` set, `report: null`). | `0` |
+| `undetermined` | Three-valued `estimate` comparison had overlapping spans (when no explicit `expect` overrides it). | `0` |
 | `skip` | Unsupported `spec`, unsupported `method`, `"0.5"` method under `"spec": "0.4"`, or declared work budget exceeded. | `3` |
 | `format_error` | Invalid JSON, float token, duplicate key, or schema/shape violation. | `2` |
 | `internal_error` | Unexpected internal panic caught at the CLI boundary. | `4` |
 
 ### 4.3 Pre-Expansion Work Budgets (`skip`)
-Before expanding transitions, closures, or sample evaluations, the kernel enforces deterministic finite work caps and returns `skip` (never OOM or hang) if exceeded:
+Before expanding transitions, closures, enumerations, or sample evaluations, the kernel enforces deterministic finite work caps and returns `skip` (never OOM or hang) if exceeded:
 
 | Budget | Limit |
 |---|---:|
-| States `n` (machines / orders) | `256` |
+| States `n` (machines / `direct_support` orders) | `256` |
 | Coarse labels `k` | `256` |
 | Inputs per state | `64` |
 | Input word length `inputs.len()` | `128` |
 | Machine work `n * inputs_per_state * (word_len + 1)` | `262,144` |
-| Order work `n^3` | `1,000,000` |
+| Order work `n^3` (`direct_support`) | `1,000,000` |
+| `order` size `n` / subset enumerations (`linear_extensions`, `max_antichains`) / `automorphisms` | `64` / `20` / `9` |
 | Polynomial degree `coeff.len() - 1` | `128` |
 | Numeric samples `samples.len()` | `4,096` |
 | Numeric work `coeff.len() * samples.len()` | `262,144` |

@@ -1,6 +1,6 @@
 # NOT_ENFORCED: Compile-Time vs. Runtime Enforcement Audit (`v0.5.0`)
 
-Pinned to **`docs/SPEC.md`** and **`schemas/granum.schema.json`** (sha256 `c1e9e14e8aea961987ee49aeadc7d01015d90326e17c45a45d6d9576310e3d5d`).
+Pinned to **`docs/SPEC.md`** and **`schemas/granum.schema.json`** (sha256 `909ed139b03c216e3e07927f9b5a2afe929166d4a87a28779aaec806934f8e4a`).
 
 For each invariant required by Granum, this document records how `granum_kernel` enforces it:
 
@@ -48,5 +48,5 @@ For each invariant required by Granum, this document records how `granum_kernel`
 ## 4. Strict Wire Decoder & CLI (`src/checker/`, `granum_check`)
 
 20. **Single versioned envelope, zero heuristic routing.** **RT.** `checker/mod.rs` accepts only strict RFC 8259 JSON objects with exact top-level keys `{"id", "spec", "check"}` (duplicate keys, invalid escapes/surrogates, float literals, trailing tokens, and nesting > 128 are rejected as `FormatError`). Dispatch is solely by `(spec, check.method)` — no variable-name or prose inspection.
-21. **Closed method objects.** **RT.** `checker/preservation.rs` and `checker/geometry.rs` validate every object against an explicit field allow-list, rejecting unexpected or missing keys as `FormatError`. `schemas/granum.schema.json` mirrors these closed objects and is strictly parsed during `cargo test`.
+21. **Closed method objects.** **RT.** `checker/preservation.rs`, `checker/geometry.rs`, and `checker/discrete.rs` validate every object against an explicit field allow-list, rejecting unexpected or missing keys as `FormatError`. `schemas/granum.schema.json` mirrors these closed objects and is strictly parsed during `cargo test`.
 22. **Top-level panic boundary.** **RT.** `granum_check` catches unexpected panics and reports `verdict: "internal_error"` (exit `4`) without crashing silently.

@@ -1,5 +1,5 @@
 //! Generic site-anchored points, kinded measures, and symmetric grain-typed
-//! bilinear forms (v0.3).
+//! bilinear forms.
 //!
 //! No geometry presets (`Q_b`, `Q_r`, `Q_g`) live in the kernel. Every spatial
 //! point carries a [`SiteId`] and per-axis [`Grain`]s; every symmetric bilinear
@@ -292,8 +292,8 @@ impl Form {
     }
 
     /// Bilinear form `u^T M v` at `site` -> unkinded `Z` at `Some(site)` with grain `target_grain`.
-    /// Unit entries (`-1, 0, 1`) multiply via `Z::tern_mul` (adding 0 bits of width), matching
-    /// v0.2's `2w + 3` rule for `BLUE`/`RED`/`GREEN` on 2D `Z[w]` points.
+    /// Unit entries (`-1, 0, 1`) multiply via `Z::tern_mul` (adding 0 bits of width),
+    /// yielding width `2w + 3` for unit 2D forms on `Z[w]` points.
     pub fn dot_vec(&self, site: SiteId, u: &[Z], v: &[Z]) -> KResult<Z> {
         let n = self.dim();
         if u.len() != n || v.len() != n {

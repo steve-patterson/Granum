@@ -210,7 +210,7 @@ impl Z {
         self
     }
 
-    /// Global v0.3 precedence: site (`UndeclaredSymmetry`) -> kind (`KindMismatch`)
+    /// Global precedence: site (`UndeclaredSymmetry`) -> kind (`KindMismatch`)
     /// -> grain (`GrainMismatch`).
     fn same_type_family(&self, o: &Z, op: &str) -> KResult<()> {
         if let (Some(s1), Some(s2)) = (self.site, o.site) {

@@ -1,6 +1,6 @@
 //! Sealed finite abstraction certificates: dynamical congruence, nondeterministic
 //! worst-case quotients, causal-order coarsening, decimation, Alexandrov profiles,
-//! and graph vertex-transitivity witnesses (v0.3).
+//! and graph vertex-transitivity witnesses.
 //!
 //! No projection is silently assumed to commute with dynamics or causal order:
 //! - [`CongruenceCert`] verifies deterministic commutation `π(δ(x, i)) = δ̄(π(x), i)` in `O(n · |I|)`.

@@ -91,6 +91,7 @@ mod source_scan {
         ("checker/json.rs", include_str!("checker/json.rs")),
         ("checker/preservation.rs", include_str!("checker/preservation.rs")),
         ("checker/geometry.rs", include_str!("checker/geometry.rs")),
+        ("checker/discrete.rs", include_str!("checker/discrete.rs")),
     ];
 
     #[test]

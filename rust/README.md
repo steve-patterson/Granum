@@ -11,9 +11,9 @@
 - `src/kernel/` (trusted): `bigint` (1024-bit finite exact integer), `scalar`, `grain` (incl. `SiteId`, `FormId`), `finset`, `multiset`, `relation`, `order` (`Perm`, `Order`, `StrictOrder`, `Order2D`, `conv_pair`), `fp` (deterministic 7-base `u64` Miller–Rabin), `measure` (site-anchored `Pt`, grain-typed `Form`), `projection` (`Plurality`, `Projection`, `RecoverableLedger`, `LossyLedger`), `process`, `estimate`, `error`.
 - `src/library/`: `preservation` (`determines`, `endpoints`, `commutes`, `direct_support`, `truncate`, `rescale`), `symmetry` (`SymCert`, `TransportCert`, `QtyRat`, composable space/form/stencil presets), `abstraction` (`FiniteMachine`, `CongruenceCert`, `NondetQuotient`, `CoarsenCert`, `decimate`, `alexandrov_profile`, `verify_vertex_transitive`), plus exact math modules (`rat`, `zmod`, `field`, `chromo`, `poly`, `mpoly`, `primes`, `orders`, `estreg`, `estcmp`, `growth`).
 - `src/format.rs`: `FormatError`.
-- `src/checker/`: single strict RFC 8259 JSON parser (`json.rs`), preservation decoder (`preservation.rs`), geometry/abstraction decoder (`geometry.rs`), and versioned `{id, spec, check}` dispatcher (`mod.rs`).
+- `src/checker/`: single strict RFC 8259 JSON parser (`json.rs`), preservation decoder (`preservation.rs`), geometry/abstraction decoder (`geometry.rs`), discrete `estimate`/`order`/`chromo` decoder (`discrete.rs`), and versioned `{id, spec, check}` dispatcher (`mod.rs`).
 - `src/bin/granum_check.rs`: single-claim CLI verifier.
-- `tests/`: contract vector & property tests (`preservation.rs`), symmetry/abstraction & preset tests (`symmetry_abstraction.rs`), and kernel/library hardening tests (`kernel_hardening.rs`).
+- `tests/`: contract vector & property tests (`preservation.rs`), symmetry/abstraction & preset tests (`symmetry_abstraction.rs`), `estimate`/`order`/`chromo` tests (`discrete_chromo.rs`), and kernel/library hardening tests (`kernel_hardening.rs`).
 
 ## Test & Lint
 
@@ -29,7 +29,7 @@ cargo clippy --all-targets -- -D warnings
 `cargo build --release --bin granum_check` builds `target/release/granum_check`. It reads one `{id, spec, check}` JSON claim from stdin or `argv[1]` and prints one line:
 
 ```json
-{"id":...,"partial":false,"verdict":"pass|reject|skip|format_error|internal_error","tag":...,"reason":...,"report":...,"kernel":"granum v0.5.0"}
+{"id":...,"partial":false,"verdict":"pass|reject|undetermined|skip|format_error|internal_error","tag":...,"reason":...,"report":...,"kernel":"granum v0.5.0"}
 ```
 
-Exit codes: `0` judged (`pass`/`reject`), `2` `format_error`, `3` `skip`, `4` `internal_error`. See `../docs/USAGE_granum_check.md` for full details and worked examples.
+Exit codes: `0` judged (`pass`/`reject`/`undetermined`), `2` `format_error`, `3` `skip`, `4` `internal_error`. See `../docs/USAGE_granum_check.md` for full details and worked examples.

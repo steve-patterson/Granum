@@ -1,9 +1,10 @@
-//! Unified, strictly versioned JSON claim checker for Granum (`v0.4` / `v0.5`).
+//! Unified, strictly versioned JSON claim checker for Granum (`spec: "0.4" | "0.5"`).
 //!
 //! Every request has the exact top-level shape `{"id": "...", "spec": "0.4" | "0.5", "check": {...}}`
-//! and produces one single-line JSON verdict (`pass`, `reject`, `skip`,
+//! and produces one single-line JSON verdict (`pass`, `reject`, `undetermined`, `skip`,
 //! `format_error`, or `internal_error`) with an optional typed [`Report`].
 
+pub mod discrete;
 pub mod geometry;
 pub mod json;
 pub mod preservation;
@@ -22,7 +23,7 @@ pub const KERNEL_VERSION: &str = "granum v0.5.0";
 pub struct Out {
     /// Request ID (`null` when malformed before `id` is validated).
     pub id: Option<String>,
-    /// One of `"pass"`, `"reject"`, `"skip"`, `"format_error"`, `"internal_error"`.
+    /// One of `"pass"`, `"reject"`, `"undetermined"`, `"skip"`, `"format_error"`, `"internal_error"`.
     pub verdict: &'static str,
     /// Optional typed kernel error tag (e.g. `"Overflow"`, `"CertificateInvalid[coarsen-order]"`).
     pub tag: Option<String>,
@@ -47,10 +48,10 @@ impl Out {
         }
     }
 
-    /// CLI exit code: `0` judged (`pass`/`reject`), `2` `format_error`, `3` `skip`, `4` `internal_error`.
+    /// CLI exit code: `0` judged (`pass`/`reject`/`undetermined`), `2` `format_error`, `3` `skip`, `4` `internal_error`.
     pub fn exit_code(&self) -> i32 {
         match self.verdict {
-            "pass" | "reject" => 0,
+            "pass" | "reject" | "undetermined" => 0,
             "format_error" => 2,
             "skip" => 3,
             _ => 4,
@@ -176,6 +177,16 @@ fn judge_inner(root: &J) -> (Out, Option<Report>) {
                 Err(CheckErr::Skip(why)) => with_id(Out::new("skip", why), None),
             }
         }
+        ("0.5", "estimate" | "order" | "chromo") => match discrete::check(check_obj) {
+            Ok(ok) => {
+                let mut o = Out::new(ok.verdict, ok.reason);
+                o.report_json = Some(ok.report_json);
+                with_id(o, None)
+            }
+            Err(discrete::DiscreteErr::Format(f)) => with_id(format_out(&f), None),
+            Err(discrete::DiscreteErr::Kernel(e)) => with_id(kernel_out(&e), None),
+            Err(discrete::DiscreteErr::Skip(why)) => with_id(Out::new("skip", why), None),
+        },
         ("0.4" | "0.5", "symmetry" | "transport" | "abstraction") => match geometry::check(check_obj) {
             Ok(()) => with_id(Out::new("pass", "claim verified exactly by the kernel"), None),
             Err(geometry::GeomErr::Format(f)) => with_id(format_out(&f), None),

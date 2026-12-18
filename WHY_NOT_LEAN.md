@@ -96,10 +96,10 @@ Drop that apparatus and build directly around finite types, declared grains and 
 
 We want to be completely transparent about where the current `v0.5.0` prototype stands relative to that target:
 
-- **Core kernel primitives (`rust/src/kernel/`):** `4,887` lines of zero-dependency, `#![forbid(unsafe_code)]`, float-free Rust (including our stack-allocated 1024-bit finite `BigInt`).
-- **Exact math, preservation & certificate library (`rust/src/library/`):** `6,624` lines (conclusion preservation analyses, symmetry & transport, finite abstraction, `Rat`, multivariate polynomials & SOS checking, chromogeometry, finite orders, causal-set growth, `Est` registry & comparisons).
-- **Single strict JSON claim checker & CLI (`rust/src/checker/`, `format.rs`, `lib.rs`, `granum_check.rs`):** `2,301` lines.
-- **Full end-to-end `granum_check` TCB today:** **`13,812` lines.**
+- **Core kernel primitives (`rust/src/kernel/`):** `4,883` lines of zero-dependency, `#![forbid(unsafe_code)]`, float-free Rust (including our stack-allocated 1024-bit finite `BigInt`).
+- **Exact math, preservation & certificate library (`rust/src/library/`):** `6,621` lines (conclusion preservation analyses, symmetry & transport, finite abstraction, `Rat`, multivariate polynomials & SOS checking, chromogeometry, finite orders, causal-set growth, `Est` registry & comparisons).
+- **Single strict JSON claim checker & CLI (`rust/src/checker/`, `format.rs`, `lib.rs`, `granum_check.rs`):** `2,834` lines.
+- **Full end-to-end `granum_check` TCB today:** **`14,338` lines.**
 
 Right now, `granum_check` is a closed-menu certificate and preservation verifier whose end-to-end TCB is larger than Lean's C++ kernel because domains like preservation analyses, causal sets, chromogeometry, and `Est` comparisons are implemented as Rust modules rather than user-defined Granum libraries. Moving toward the smaller, uniform target kernel requires implementing a static elaborator for a `fold`-only total core language and quantifier-free induction, so those domains move *above* the trusted kernel as ordinary library code.
 

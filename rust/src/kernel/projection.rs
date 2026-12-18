@@ -1,4 +1,4 @@
-//! Sub-arithmetical plurality and explicit finite projections `π : Fin[n] -> Fin[k]` (v0.3).
+//! Sub-arithmetical plurality and explicit finite projections `π : Fin[n] -> Fin[k]`.
 //!
 //! Distinct labeled states (`1a`, `1b`) cannot be combined directly (`UndeclaredAbstraction`).
 //! Counting and ledgers (`MSet`) are earned strictly by applying a sealed [`Projection`],

@@ -1,14 +1,13 @@
-//! Explicit grains (units) and measure kinds (v0.3).
+//! Explicit grains (units) and measure kinds.
 //!
 //! A grain is an element of the free abelian group on unit names, times a
 //! positive rational scale: `px`, `px^2`, `tick/2`, `1`. Grains are normalised
 //! (zero exponents dropped, scale reduced), so structural equality is grain
 //! equality. There is no implicit conversion between grains.
 //!
-//! v0.3 purges hardcoded geometry presets (`Colour`, `QuadB`, `QuadR`, `QuadG`,
-//! `QuadM`) from the kernel. Measure kinds are parameterized by canonical
-//! [`FormId`] hashes, while spatial locality is tracked via an orthogonal
-//! [`SiteId`].
+//! The kernel contains no hardcoded geometry presets: measure kinds are
+//! parameterized by canonical [`FormId`] hashes, while spatial locality is
+//! tracked via an orthogonal [`SiteId`].
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -415,7 +414,7 @@ impl fmt::Display for Grain {
     }
 }
 
-/// Measure kind (v0.3: `Copy`, zero hardcoded geometry presets).
+/// Measure kind (`Copy`, zero hardcoded geometry presets).
 /// Spatial site locality is tracked orthogonally via [`SiteId`] on scalars.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Kind {

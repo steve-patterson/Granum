@@ -26,7 +26,7 @@ Every claim must be a strict RFC 8259 JSON object (no duplicate keys, no float t
 ```
 
 - **`spec: "0.4"` methods:** `determines`, `endpoints`.
-- **`spec: "0.5"` methods:** `determines`, `endpoints`, `commutes`, `direct_support`, `truncate`, `rescale`, `symmetry`, `transport`, `abstraction`.
+- **`spec: "0.5"` methods:** `determines`, `endpoints`, `commutes`, `direct_support`, `truncate`, `rescale`, `symmetry`, `transport`, `abstraction`, `estimate`, `order`, `chromo`.
 - Full schema: [schemas/granum.schema.json](../schemas/granum.schema.json).
 
 ## Output (One Line)
@@ -35,7 +35,7 @@ Every claim must be a strict RFC 8259 JSON object (no duplicate keys, no float t
 {
   "id": "<claim id | null>",
   "partial": false,
-  "verdict": "pass|reject|skip|format_error|internal_error",
+  "verdict": "pass|reject|undetermined|skip|format_error|internal_error",
   "tag": "<kernel ErrorCode tag | null>",
   "reason": "<concise explanation>",
   "report": { ... } | null,
@@ -47,8 +47,9 @@ Every claim must be a strict RFC 8259 JSON object (no duplicate keys, no float t
 
 | `verdict` | Meaning | Exit Code |
 |---|---|---:|
-| `pass` | Claim verified (`report.holds: true` for preservation methods; certificate verified for geometry/abstraction). | `0` |
-| `reject` | Preservation claim refuted with canonical witness (`report.holds: false`, `tag: null`), or kernel invariant/certificate rejected (`tag` set, `report: null`). | `0` |
+| `pass` | Claim verified (`report.holds: true` for preservation methods; certificate/quantity verified for geometry, order, estimate, or chromo). | `0` |
+| `reject` | Preservation claim refuted with canonical witness (`report.holds: false`, `tag: null`), computed result disagreed with `expect`, or kernel invariant/certificate rejected (`tag` set, `report: null`). | `0` |
+| `undetermined` | Three-valued `estimate` comparison had overlapping spans (when no explicit `expect` is supplied). | `0` |
 | `skip` | Unsupported `spec` or `method`, a `"0.5"` method under `"spec": "0.4"`, or work budget exceeded (`WorkLimit`). | `3` |
 | `format_error` | Malformed JSON, duplicate key, float literal, or schema/shape violation. | `2` |
 | `internal_error` | Unexpected internal panic caught at the CLI boundary. | `4` |
@@ -88,4 +89,25 @@ $ printf '%s\n' '{"id":"P02","spec":"0.5","check":{"method":"truncate","grain":"
 ```sh
 $ printf '%s\n' '{"id":"G01","spec":"0.5","check":{"method":"symmetry","space":{"preset":"minkowski_1_1","time_grain":"tick","space_grain":"px"},"site":0,"kind":"rational","generators":[[["5/4@1","3/4@tick/px"],["3/4@px/tick","5/4@1"]]],"expect":{"regrain_factor":4}}}' | ./rust/target/release/granum_check
 {"id":"G01","partial":false,"verdict":"pass","tag":null,"reason":"claim verified exactly by the kernel","report":null,"kernel":"granum v0.5.0"}
+```
+
+### 6. `estimate` — three-valued root-free comparison with overlapping interval spans (`undetermined`)
+
+```sh
+$ printf '%s\n' '{"id":"EST-1","spec":"0.5","check":{"method":"estimate","op":"lt","lhs":{"value":"1/2","n":20,"interval":[0,1]},"rhs":{"exact":"1/2"}}}' | ./rust/target/release/granum_check
+{"id":"EST-1","partial":false,"verdict":"undetermined","tag":null,"reason":"estimate spans overlap; comparison is undetermined","report":{"method":"estimate","op":"lt","outcome":"undetermined","lhs":{"centre":"1/2","half_width_sq":"1/4"},"rhs":{"centre":"1/2","half_width_sq":"0"}},"kernel":"granum v0.5.0"}
+```
+
+### 7. `order` — certifying a 4-element diamond poset with exact height, width, Benincasa–Dowker action & linear extensions
+
+```sh
+$ printf '%s\n' '{"id":"ORD-1","spec":"0.5","check":{"method":"order","matrix":[[1,1,1,1],[0,1,0,1],[0,0,1,1],[0,0,0,1]],"expect":{"height":3,"width":2,"bd_action":-6,"linear_extensions":2}}}' | ./rust/target/release/granum_check
+{"id":"ORD-1","partial":false,"verdict":"pass","tag":null,"reason":"order certified and verified exactly by the kernel","report":{"method":"order","kind":"reflexive","n":4,"height":3,"width":2,"links":4,"bd_action":-6,"linear_extensions":2},"kernel":"granum v0.5.0"}
+```
+
+### 8. `chromo` — exact rational blue spread `s_b((1,0), (3,4)) = 16/25`
+
+```sh
+$ printf '%s\n' '{"id":"CH-1","spec":"0.5","check":{"method":"chromo","op":"s_b","a":[1,0],"b":[3,4],"expect":"16/25"}}' | ./rust/target/release/granum_check
+{"id":"CH-1","partial":false,"verdict":"pass","tag":null,"reason":"chromogeometry claim verified exactly by the kernel","report":{"method":"chromo","op":"s_b","value":"16/25"},"kernel":"granum v0.5.0"}
 ```

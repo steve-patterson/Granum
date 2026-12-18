@@ -3,7 +3,7 @@
 //!
 //! Usage: `granum_check [FILE|-]` (reads from stdin when FILE is absent or `-`).
 //! Exit codes:
-//! - 0: judged (`pass` or `reject`)
+//! - 0: judged (`pass`, `reject`, or `undetermined`)
 //! - 2: unparseable input or `format_error`
 //! - 3: `skip` (unsupported spec/method or work limit reached)
 //! - 4: `internal_error` (unexpected checker panic)

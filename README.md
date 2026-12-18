@@ -42,6 +42,9 @@ Granum provides a Rust verification library (`granum_kernel`) and a strict singl
 | **`symmetry`** | Do matrix generators preserve a site's grain-typed form (and optional stencil / group order) over a toggleable space preset or custom `Space`? | Typed kernel error (`CertificateInvalid[sym-form]`, `CertificateInvalid[sym-stencil]`, `GrainMismatch`, ...). |
 | **`transport`** | Are cross-site maps form-preserving, and is a closed transport loop flat or curved (non-trivial discrete holonomy)? | Typed kernel error (`CertificateInvalid[sym-transport]`, `UndeclaredSymmetry`, `GrainMismatch`, ...) or exact holonomy mismatch. |
 | **`abstraction`** | Does a finite projection form a deterministic `CongruenceCert`, worst-case `NondetQuotient` `Est[Rat]` interval, weak/strong `CoarsenCert`, injective `decimate`, or `LossyLedger`? | Typed kernel error (`CertificateInvalid[congruence]`, `CertificateInvalid[coarsen-order]`, `UndeclaredAbstraction`, ...). |
+| **`estimate`** | Does a root-free three-valued comparison (`le`, `lt`, `eq`) hold across exact rationals, `[lo, hi]` intervals, or registry estimators? | `undetermined` when spans overlap, `reject` when certified false, or `EstimateAsExact` / `CertificateInvalid[est-bound]`. |
+| **`order`** | Is a `0/1` matrix a valid reflexive or strict partial order, and what are its exact `height`, `width`, `links`, `bd_action`, `linear_extensions`, `max_antichains`, `automorphisms`, and `ordering_fraction`? | `CertificateInvalid[refl\|irrefl\|antisym\|trans]` or exact computed `report` on mismatch (`skip` above exponential caps). |
+| **`chromo`** | What is the exact blue, red, green, or hyperbolic quadrance/spread (`Q_b`/`Q_r`/`Q_g`, `s_b`/`s_r`/`s_g`, `q_h`/`S_h`, `sline_*`, `det2`)? | Exact rational `report`, `NullLine` / `NullPoint`, or `WidthMismatch`. |
 
 ### Core Rust Library Modules (`granum_kernel`)
 
@@ -86,14 +89,14 @@ cargo build --release --bin granum_check
 
 ### Checking a single claim
 
-`granum_check` reads one strict `{id, spec, check}` JSON claim from a file or stdin and emits a single-line JSON reply (`pass`, `reject`, `skip`, `format_error`, or `internal_error`):
+`granum_check` reads one strict `{id, spec, check}` JSON claim from a file or stdin and emits a single-line JSON reply (`pass`, `reject`, `undetermined`, `skip`, `format_error`, or `internal_error`):
 
 ```sh
 ./target/release/granum_check claim.json
 ./target/release/granum_check < claim.json
 ```
 
-**Exit codes:** `0` judged (`pass`/`reject`), `2` malformed JSON or schema (`format_error`), `3` unsupported spec/method or work budget exceeded (`skip`), `4` unexpected (`internal_error`). See [docs/USAGE_granum_check.md](docs/USAGE_granum_check.md) for the output schema and live worked examples.
+**Exit codes:** `0` judged (`pass`/`reject`/`undetermined`), `2` malformed JSON or schema (`format_error`), `3` unsupported spec/method or work budget exceeded (`skip`), `4` unexpected (`internal_error`). See [docs/USAGE_granum_check.md](docs/USAGE_granum_check.md) for the output schema and live worked examples.
 
 ---
 
@@ -105,10 +108,10 @@ Rust is the fast, memory-safe host executing Granum's verifier today. Every comp
 
 We measure the full end-to-end TCB of `granum_check`:
 
-- **Core kernel primitives (`rust/src/kernel/`):** `4,887` lines (including the zero-dependency 1024-bit `BigInt` module)
-- **Exact math, preservation & certificate library (`rust/src/library/`):** `6,624` lines (`preservation`, `symmetry`, `abstraction`, `Rat`, `mpoly`, `chromo`, `orders`, `estcmp`, `estreg`, `growth`, `zmod`, `primes`)
-- **Single strict JSON checker & CLI (`rust/src/checker/`, `format.rs`, `lib.rs`, `granum_check.rs`):** `2,301` lines
-- **Total end-to-end `granum_check` TCB:** **`13,812` lines** of zero-dependency, `#![forbid(unsafe_code)]`, float-free Rust.
+- **Core kernel primitives (`rust/src/kernel/`):** `4,883` lines (including the zero-dependency 1024-bit `BigInt` module)
+- **Exact math, preservation & certificate library (`rust/src/library/`):** `6,621` lines (`preservation`, `symmetry`, `abstraction`, `Rat`, `mpoly`, `chromo`, `orders`, `estcmp`, `estreg`, `growth`, `zmod`, `primes`)
+- **Single strict JSON checker & CLI (`rust/src/checker/`, `format.rs`, `lib.rs`, `granum_check.rs`):** `2,834` lines
+- **Total end-to-end `granum_check` TCB:** **`14,338` lines** of zero-dependency, `#![forbid(unsafe_code)]`, float-free Rust.
 
 ### Next Steps
 
