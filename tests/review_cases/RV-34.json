@@ -1,0 +1,80 @@
+{
+  "id": "RV-34",
+  "area": "review",
+  "kind": "exact",
+  "title": "The claimed upper bound misses an active value",
+  "source": [
+    {
+      "ref": "REVIEW",
+      "where": "library/abstraction.rs 110–164,187–270 and checker/v03.rs 621–722"
+    }
+  ],
+  "verification": "UNVERIFIED",
+  "statement": "The claimed upper bound misses an active value",
+  "features": [
+    "review"
+  ],
+  "check": {
+    "method": "abstraction",
+    "projection": {
+      "mode": "recoverable",
+      "map": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "codomain": 2
+    },
+    "target": {
+      "kind": "nondet_quotient",
+      "step": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ],
+        [
+          0
+        ]
+      ],
+      "expect": {
+        "transitions": [
+          [
+            [
+              0,
+              1
+            ]
+          ],
+          [
+            [
+              0,
+              1
+            ]
+          ]
+        ],
+        "intervals": [
+          [
+            10,
+            19
+          ]
+        ]
+      },
+      "observable": [
+        10,
+        20,
+        50,
+        100
+      ],
+      "active": [
+        [
+          0
+        ]
+      ]
+    }
+  }
+}

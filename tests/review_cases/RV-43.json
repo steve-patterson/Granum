@@ -1,0 +1,51 @@
+{
+  "id": "RV-43",
+  "area": "review",
+  "kind": "process",
+  "title": "Adding a run exposes the false base value at the initial state",
+  "source": [
+    {
+      "ref": "REVIEW",
+      "where": "checker/algebra.rs 1673\u20131793 and 2030\u20132050, KERNEL_SPEC_v0.1.1 section 5.3"
+    }
+  ],
+  "verification": "UNVERIFIED",
+  "statement": "Adding a run exposes the false base value at the initial state",
+  "features": [
+    "review"
+  ],
+  "check": {
+    "method": "process",
+    "state": [
+      "x"
+    ],
+    "init": {
+      "x": "0"
+    },
+    "step": {
+      "map": {
+        "x": "x"
+      }
+    },
+    "conserved": "x",
+    "base_value": "1",
+    "certificate": {
+      "inductive": true
+    },
+    "run": {
+      "domain": {
+        "grain": "Z",
+        "width": 8
+      },
+      "steps": 1,
+      "expect_states": {
+        "0": {
+          "x": 0
+        },
+        "1": {
+          "x": 0
+        }
+      }
+    }
+  }
+}

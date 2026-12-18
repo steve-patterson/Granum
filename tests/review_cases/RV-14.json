@@ -1,0 +1,45 @@
+{
+  "id": "RV-14",
+  "area": "review",
+  "kind": "exact",
+  "title": "The intermediate minus one leaves the natural domain",
+  "source": [
+    {
+      "ref": "REVIEW",
+      "where": "checker/algebra.rs 59–71,610–647,714–719,800–809"
+    }
+  ],
+  "verification": "UNVERIFIED",
+  "statement": "The intermediate minus one leaves the natural domain",
+  "features": [
+    "review"
+  ],
+  "check": {
+    "method": "compute",
+    "domain": {
+      "grain": "N",
+      "width": 4
+    },
+    "let": [
+      [
+        "r",
+        "(a-2)+2"
+      ]
+    ],
+    "expect": {
+      "r": 1
+    },
+    "inputs": {
+      "a": 1
+    },
+    "types": {
+      "inputs": {
+        "a": {
+          "carrier": "Z",
+          "width": 4,
+          "grain": "1"
+        }
+      }
+    }
+  }
+}

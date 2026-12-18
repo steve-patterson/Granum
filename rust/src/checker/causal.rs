@@ -1236,6 +1236,14 @@ fn dynamics(c: &J) -> R<Option<Dynamics>> {
 fn m_process(c: &J) -> R<()> {
     // Totality of the declared step (spec §5: a step with an unbounded loop is NonTotal).
     let step = c.get("step").unwrap_or(&J::Null);
+    if step.get("map").is_some()
+        || c.get("conserved").is_some()
+        || c.get("base_value").is_some()
+        || c.get("certificate").and_then(|x| x.get("inductive")).is_some()
+        || c.get("certificate").and_then(|x| x.get("pre_multipliers")).is_some()
+    {
+        return Err(Fail::U("causal::m_process does not support algebraic map/conservation processes".into()));
+    }
     let step_name = match step {
         J::Str(s) => s.as_str(),
         J::Obj(_) => {
@@ -1246,6 +1254,11 @@ fn m_process(c: &J) -> R<()> {
         }
         _ => "",
     };
+    if let Some(d) = c.get("growth").and_then(|g| g.get("delta")) {
+        if d.int() != Some(1) {
+            return ferr(format!("sequential growth requires growth.delta = 1, got {}", jshow(d)));
+        }
+    }
     let cap = c.get("growth").and_then(|g| g.get("cap")).and_then(J::int).unwrap_or(0) as usize;
     let mut inv = GrowInvariants::default();
     let mut preds: Vec<Pred> = Vec::new();
@@ -1329,9 +1342,22 @@ fn m_process(c: &J) -> R<()> {
         })
     };
     let dyn_ = dynamics(c)?;
+    let mut checked_any = false;
 
     if let Some(r) = c.get("run") {
+        checked_any = true;
         let inputs: Vec<GrowInput> = r.get("inputs").ok_or_else(|| Fail::F(crate::FormatError::new("run missing required 'inputs'")))?.arr().iter().map(mk_input).collect::<R<_>>()?;
+        if let Some(st) = r.get("steps") {
+            let Some(st_i) = st.int() else {
+                return ferr(format!("run.steps must be a non-negative integer, got {}", jshow(st)));
+            };
+            let Ok(st_u) = usize::try_from(st_i) else {
+                return ferr(format!("run.steps must be >= 0, got {st_i}"));
+            };
+            if st_u != inputs.len() {
+                return ferr(format!("run.steps ({st_u}) does not match run.inputs length ({})", inputs.len()));
+            }
+        }
         let t = run(&p, &inputs)?;
         if let Some(ex) = r.get("expect") {
             let s = &t.state;
@@ -1356,6 +1382,8 @@ fn m_process(c: &J) -> R<()> {
                     }
                 }
                 cmp("weight", CV::Q(w));
+            } else if ex.get("weight").is_some() {
+                return ferr("run.expect.weight requires 'dynamics' to be declared");
             }
             if let Some(want) = ex.get("outputs") {
                 let names: Vec<String> = t
@@ -1392,6 +1420,7 @@ fn m_process(c: &J) -> R<()> {
             None => None,
         };
         if let Some(e_i) = ex_k {
+            checked_any = true;
             let e = usize::try_from(e_i).map_err(|_| Fail::F(crate::FormatError::new(format!("states_k_max {e_i} must be >= 0"))))?;
             if e > 8 {
                 return kerr(ErrorCode::Overflow, format!("exhaustive states_k_max {e} exceeds cap 8"));
@@ -1684,6 +1713,12 @@ fn m_process(c: &J) -> R<()> {
                 return m(format!("live starts: crate = {n_starts}, suite = {w}"));
             }
         }
+    }
+    if c.get("measure").is_some() || c.get("live").is_some() {
+        checked_any = true;
+    }
+    if !checked_any {
+        return Err(Fail::U("causal::m_process has no checked obligation (run, exhaustive, measure, or live)".into()));
     }
     Ok(())
 }

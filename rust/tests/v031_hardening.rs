@@ -616,7 +616,7 @@ fn p3_v02_spec_mode_and_granum_check_cli_end_to_end() {
     assert_eq!(stdout.lines().count(), 1);
     let parsed = parse_json_strict(stdout.trim()).expect("valid output json");
     assert_eq!(parsed.get("verdict").unwrap().str(), "pass");
-    assert_eq!(parsed.get("kernel").unwrap().str(), "granum v0.3.1");
+    assert_eq!(parsed.get("kernel").unwrap().str(), granum_kernel::checker::KERNEL_VERSION);
 
     // 2. Malformed JSON -> exit 2, format_error.
     let (code, stdout) = run_stdin(&[], "{bad json");

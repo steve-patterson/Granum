@@ -25,7 +25,7 @@ For the deeper foundational case—and a line-by-line technical analysis of why 
 
 ---
 
-## What Granum Checks (`v0.3.1`)
+## What Granum Checks (`v0.3.2`)
 
 Granum currently provides a Rust verification library (`granum_kernel`) and a single-claim JSON certificate verifier (`granum_check`).
 
@@ -92,14 +92,14 @@ cargo build --release --bin granum_check
 
 Rust is the fast, memory-safe host executing Granum's verifier today; the longer-term goal is a standalone surface syntax ([docs/CONSOLE_GRAMMAR.md](docs/CONSOLE_GRAMMAR.md)) and `fold`-only total core language compiling down to this kernel. Every compile-time vs. runtime enforcement boundary is documented in [docs/NOT_ENFORCED.md](docs/NOT_ENFORCED.md).
 
-### Trusted Computing Base (`v0.3.1`)
+### Trusted Computing Base (`v0.3.2`)
 
 We measure the full end-to-end TCB of `granum_check`:
 
 - **Core kernel primitives (`rust/src/kernel/`):** `4,903` lines (including the zero-dependency 1024-bit `BigInt` module)
 - **Exact math & certificate library (`rust/src/library/`):** `5,745` lines (`Rat`, `mpoly`, `chromo`, `symmetry`, `abstraction`, `orders`, `estcmp`, `estreg`, `growth`, `zmod`, `primes`)
-- **JSON claim checker, semantic router & CLI (`rust/src/checker/`, `format.rs`, `lib.rs`, `granum_check.rs`):** `7,639` lines
-- **Total end-to-end `granum_check` TCB:** **`18,287` lines** of zero-dependency, `#![forbid(unsafe_code)]`, float-free Rust.
+- **JSON claim checker, semantic router & CLI (`rust/src/checker/`, `format.rs`, `lib.rs`, `granum_check.rs`):** `7,981` lines
+- **Total end-to-end `granum_check` TCB:** **`18,629` lines** of zero-dependency, `#![forbid(unsafe_code)]`, float-free Rust.
 
 ### Next Steps (`v0.4`+)
 
@@ -117,7 +117,7 @@ We measure the full end-to-end TCB of `granum_check`:
 ├── docs/
 │   ├── KERNEL_SPEC_v0.1.1.md               # Core kernel specification
 │   ├── KERNEL_SPEC_v0.2_ADDENDUM.md        # v0.2 addendum (A1 paths, Est comparisons)
-│   ├── KERNEL_SPEC_v0.3.md                 # v0.3 symmetry, transport, abstraction & v0.3.1 hardening
+│   ├── KERNEL_SPEC_v0.3.md                 # v0.3 symmetry, transport, abstraction & v0.3.1/v0.3.2 hardening
 │   ├── NOT_ENFORCED.md                     # Audit of compile-time vs. runtime enforcement
 │   ├── USAGE_granum_check.md               # CLI checker usage & verdict format
 │   └── CONSOLE_GRAMMAR.md                  # Draft human-readable console grammar
@@ -133,7 +133,9 @@ We measure the full end-to-end TCB of `granum_check`:
 │   ├── causal.schema.json                  # Closed v0.2 JSON schema (orders & causal sets)
 │   └── granum_v0.3.schema.json             # v0.3 symmetry / transport / abstraction / reject schema
 └── tests/
-    ├── wildberger_suite.json               # Algebra & rational geometry conformance suite
-    ├── causal_sets/causal_set_suite.json   # Finite orders & causal-set conformance suite
-    └── audit_cases/                        # 21 adversarial audit cases (AU-01..AU-21) & manifest
+    ├── wildberger_suite.json               # Historic algebra & rational geometry suite
+    ├── causal_sets/causal_set_suite.json   # Historic finite orders & causal-set suite
+    ├── audit_cases/                        # 21 adversarial audit cases (AU-01..AU-21) & manifest
+    ├── review_cases/                       # 44 v0.3.1 review regression cases (RV-01..RV-44) & manifest
+    └── compass/                            # 4 symmetry-vs-dynamics worked examples (EX-01..EX-04)
 ```

@@ -1,7 +1,7 @@
 # Kernel Specification v0.3: Explicit Symmetry, Transport, and Finite Abstraction
 
-Status: implemented by `granum_kernel` v0.3.1. This document summarizes the v0.3
-additions and v0.3.1 hardening on top of `KERNEL_SPEC_v0.1.1.md` and
+Status: implemented by `granum_kernel` v0.3.2. This document summarizes the v0.3
+additions and v0.3.1/v0.3.2 hardening on top of `KERNEL_SPEC_v0.1.1.md` and
 `KERNEL_SPEC_v0.2_ADDENDUM.md`.
 `schemas/granum_v0.3.schema.json` is authoritative for the JSON field lists of the
 new claim methods; this document is authoritative for their semantics.
@@ -73,9 +73,11 @@ When two values are combined (`+`, `−`, equality), checks run in this order:
 3. **grain**: different grains → `GrainMismatch`
 4. **width**: range/width limits → `WidthMismatch` / `Overflow`
 
-Multiplication drops the kind to `None` but keeps the site, and still refuses
-two different sites (`UndeclaredSymmetry`). The same precedence applies to
-kinded rationals `QtyRat` (so `s_b + s_r` is `KindMismatch`).
+Multiplication drops the kind to `None` (including when multiplying by a
+dimensionless unitless scalar `1@1`; preserving `Kind` under dimensionless
+scalar scaling is under consideration for `v0.4`), keeps the site, and still
+refuses two different sites (`UndeclaredSymmetry`). The same precedence applies
+to kinded rationals `QtyRat` (so `s_b + s_r` is `KindMismatch`).
 
 ## 5. Symmetry and transport
 
@@ -119,15 +121,21 @@ kinded rationals `QtyRat` (so `s_b + s_r` is `KindMismatch`).
   empty `dropped` → `UndeclaredAbstraction`).
 - `CongruenceCert::verify(machine, π)`: checks `π(a) = π(b) ⇒ π(δ(a, i)) = π(δ(b, i))`.
   Failure is `CertificateInvalid[congruence]` with deterministic counterexample
-  `[rep, disagree, input]`.
+  `[rep, disagree, input]`. For non-surjective projections, any empty macro-class
+  receives a conventional self-loop so the quotient machine stays total (whereas
+  `NondetQuotient` records no witnessed transitions from an empty class).
 - `NondetQuotient`: exact set-valued quotient transitions for any projection.
   `observable_interval` verifies `active.universe() == projection.codomain()`
   (`WidthMismatch` otherwise) and returns an `Est[Rat]` whose bound is the
   interval `[min, max]` of the observable over all microstates in the active
-  fibers; no distribution is assumed.
-- `CoarsenCert::verify(order, π, mode)`: `WeakAcyclic` requires the induced
-  quotient relation to be acyclic; `StrongCongruent` additionally requires every
-  cross-fiber pair to agree. Failure is `CertificateInvalid[coarsen-order]`.
+  fibers; no distribution is assumed. In JSON, supplied `observable` and `active`
+  fields are always parsed and validated even if `expect.intervals` is omitted.
+- `CoarsenCert::verify(order, π, mode)`: `WeakAcyclic` forms initial cross-class
+  edges witnessed by cross-fiber pairs, requires the resulting graph to be
+  acyclic, and takes its transitive closure (which can introduce closure-induced
+  relations between outer classes even when no direct pair between them was
+  related). `StrongCongruent` additionally requires every cross-fiber pair to
+  agree. Failure is `CertificateInvalid[coarsen-order]`.
 - `order_volume_count`: fiber sizes as an `MSet`. `decimate(order, inclusion)`:
   the induced sub-order on an injective list of events.
 - `alexandrov_profile(order, x)`: `(past_profile, future_profile)`, where entry
@@ -177,7 +185,11 @@ implemented in `v0.3.1`:
    standalone `Rat`-based rational geometry helpers for v0.1/v0.2 compatibility in
    `v0.3.1` (hardened with exact dimension checks and square symmetric matrix
    validation on `Form::Matrix`).
-3. **Single unified `algebra`/`causal` claim validator:** `v0.3.1` keeps the two
-   runners with strict fail-closed guards in `causal.rs` and tightened semantic
-   routing in `checker/mod.rs`; consolidating them into one validator is scheduled
-   for `v0.4`.
+3. **Single unified `algebra`/`causal` claim validator:** `v0.3.2` keeps the two
+   runners with scoped method-aware semantic routing, per-child `method: "all"`
+   dispatch, unambiguous claim envelopes, and strict fail-closed guards in
+   `causal.rs`; consolidating them into one validator (alongside migrating
+   historic v0.1/v0.1.1 fixtures) is scheduled for `v0.4`.
+4. **Dimensionless scalar scaling on `Z::mul`:** `v0.3.2` keeps the current rule
+   that `Z::mul` clears `Kind` to `None`; preserving `Kind` under dimensionless
+   `Grain::one()`, `Kind::None` scaling is scheduled for review in `v0.4`.

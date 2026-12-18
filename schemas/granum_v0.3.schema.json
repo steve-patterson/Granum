@@ -750,7 +750,7 @@
           "$ref": "#/$defs/grained_integer"
         }
       }
-    }
+    },
     "claim_reject": {
       "type": "object",
       "additionalProperties": false,
@@ -827,6 +827,20 @@
       "required": [
         "check"
       ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "entry"
+            ]
+          },
+          {
+            "required": [
+              "method"
+            ]
+          }
+        ]
+      },
       "properties": {
         "check": {
           "oneOf": [

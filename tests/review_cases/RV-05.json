@@ -1,0 +1,57 @@
+{
+  "id": "RV-05",
+  "area": "review",
+  "kind": "process",
+  "title": "An additional true order claim cannot rescue failed induction",
+  "source": [
+    {
+      "ref": "REVIEW",
+      "where": "checker/mod.rs 288–298,369–437 and checker/causal.rs 1236–1688,1806–1817"
+    }
+  ],
+  "verification": "UNVERIFIED",
+  "statement": "An additional true order claim cannot rescue failed induction",
+  "features": [
+    "review"
+  ],
+  "check": {
+    "method": "all",
+    "checks": [
+      {
+        "method": "process",
+        "state": [
+          "x"
+        ],
+        "init": {
+          "x": "0"
+        },
+        "step": {
+          "map": {
+            "x": "x + 1"
+          }
+        },
+        "conserved": "x",
+        "base_value": "0",
+        "certificate": {
+          "inductive": true
+        }
+      },
+      {
+        "method": "compute",
+        "domain": {
+          "grain": "Q",
+          "width": 16
+        },
+        "let": [
+          [
+            "r",
+            "rel_is_order(refl_rel(1, []))"
+          ]
+        ],
+        "expect": {
+          "r": true
+        }
+      }
+    ]
+  }
+}

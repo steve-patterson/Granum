@@ -1,0 +1,34 @@
+{
+  "id": "EX-02",
+  "kind": "exact",
+  "check": {
+    "method": "abstraction",
+    "projection": {
+      "mode": "recoverable",
+      "map": [
+        0,
+        1,
+        2,
+        1
+      ],
+      "codomain": 3
+    },
+    "target": {
+      "kind": "congruence",
+      "step": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ],
+        [
+          0
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "id": "RV-02",
+  "area": "review",
+  "kind": "process",
+  "title": "Renaming x to model cannot establish conservation",
+  "source": [
+    {
+      "ref": "REVIEW",
+      "where": "checker/mod.rs 288–298,369–437 and checker/causal.rs 1236–1688,1806–1817"
+    }
+  ],
+  "verification": "UNVERIFIED",
+  "statement": "Renaming x to model cannot establish conservation",
+  "features": [
+    "review"
+  ],
+  "check": {
+    "method": "process",
+    "state": [
+      "model"
+    ],
+    "init": {
+      "model": "0"
+    },
+    "step": {
+      "map": {
+        "model": "model + 1"
+      }
+    },
+    "conserved": "model",
+    "base_value": "0",
+    "certificate": {
+      "inductive": true
+    }
+  }
+}

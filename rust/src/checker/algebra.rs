@@ -176,6 +176,8 @@ impl Dom for Fp {
 enum V<F> {
     S(F),
     L(Vec<V<F>>),
+    /// Univariate polynomial / truncated power series coefficient vector (trailing zeros stripped).
+    P(Vec<F>),
 }
 
 /// Outcome of a check: Ok, a kernel error (comparable with expect_error), a
@@ -204,13 +206,14 @@ fn mismatch<T>(s: String) -> R<T> {
 fn scalar<F: Dom>(v: &V<F>) -> R<F> {
     match v {
         V::S(x) => Ok(x.clone()),
-        V::L(_) => mismatch("expected a scalar".into()),
+        V::L(_) | V::P(_) => mismatch("expected a scalar".into()),
     }
 }
 
 fn flat<F: Dom>(v: &V<F>) -> R<Vec<F>> {
     match v {
         V::L(xs) => xs.iter().map(scalar).collect(),
+        V::P(xs) => Ok(xs.clone()),
         V::S(_) => mismatch("expected a vector".into()),
     }
 }
@@ -218,12 +221,16 @@ fn flat<F: Dom>(v: &V<F>) -> R<Vec<F>> {
 fn matrix<F: Dom>(v: &V<F>) -> R<Vec<Vec<F>>> {
     match v {
         V::L(rows) => rows.iter().map(flat).collect(),
-        V::S(_) => mismatch("expected a matrix".into()),
+        V::S(_) | V::P(_) => mismatch("expected a matrix".into()),
     }
 }
 
 fn vecv<F>(xs: Vec<F>) -> V<F> {
     V::L(xs.into_iter().map(V::S).collect())
+}
+
+fn polyv<F>(xs: Vec<F>) -> V<F> {
+    V::P(xs)
 }
 
 fn nat_arg<F: Dom>(v: &V<F>) -> R<usize> {
@@ -290,10 +297,12 @@ impl<F: Dom> Ev<'_, F> {
             E::Neg(x) => match self.ev(x)? {
                 V::S(s) => Ok(V::S(s.neg()?)),
                 V::L(v) => Ok(V::L(v.iter().map(|y| Ok(V::S(scalar(y)?.neg()?))).collect::<R<_>>()?)),
+                V::P(v) => Ok(V::P(v.iter().map(|y| Ok(y.neg()?)).collect::<R<_>>()?)),
             },
             E::List(xs) => Ok(V::L(xs.iter().map(|x| self.ev(x)).collect::<R<_>>()?)),
             E::Index(x, k) => match self.ev(x)? {
                 V::L(v) => v.get(*k).cloned().ok_or_else(|| Fail::Mismatch("index".into())),
+                V::P(v) => v.get(*k).cloned().map(V::S).ok_or_else(|| Fail::Mismatch("index".into())),
                 V::S(_) => mismatch("index into scalar".into()),
             },
             E::Bin('^', a, b) => {
@@ -376,18 +385,18 @@ impl<F: Dom> Ev<'_, F> {
                 let b = poly::binom(nat_arg(arg(0)?)? as u64, nat_arg(arg(1)?)? as u64)?;
                 s(F::from_int(c, i128::try_from(b).map_err(|_| Fail::Unsupported("binom > i128".into()))?)?)
             }
-            "poly" => Ok(vecv(poly::strip(a.iter().map(scalar).collect::<R<Vec<F>>>()?))),
-            "padd" => Ok(vecv(poly::padd(c, &f(0)?, &f(1)?)?)),
-            "pmul" => Ok(vecv(poly::pmul(c, &f(0)?, &f(1)?)?)),
-            "pscale" => Ok(vecv(poly::pscale(&scalar(arg(0)?)?, &f(1)?)?)),
+            "poly" => Ok(polyv(poly::strip(a.iter().map(scalar).collect::<R<Vec<F>>>()?))),
+            "padd" => Ok(polyv(poly::padd(c, &f(0)?, &f(1)?)?)),
+            "pmul" => Ok(polyv(poly::pmul(c, &f(0)?, &f(1)?)?)),
+            "pscale" => Ok(polyv(poly::pscale(&scalar(arg(0)?)?, &f(1)?)?)),
             "peval" => s(poly::peval(c, &f(0)?, &scalar(arg(1)?)?)?),
-            "pcomp" => Ok(vecv(poly::pcomp(c, &f(0)?, &f(1)?)?)),
-            "psubd" => Ok(vecv(poly::psubd(c, &f(0)?, nat_arg(arg(1)?)?)?)),
-            "pderiv" => Ok(vecv(poly::pderiv(c, &f(0)?)?)),
-            "ptaylor" => Ok(V::L(poly::ptaylor(c, &f(0)?)?.into_iter().map(vecv).collect())),
-            "strunc" => Ok(vecv(poly::strunc(&f(0)?, nat_arg(arg(1)?)?))),
-            "scomp" => Ok(vecv(poly::scomp(c, &f(0)?, &f(1)?, nat_arg(arg(2)?)?)?)),
-            "sinv" => Ok(vecv(poly::sinv(c, &f(0)?, nat_arg(arg(1)?)?)?)),
+            "pcomp" => Ok(polyv(poly::pcomp(c, &f(0)?, &f(1)?)?)),
+            "psubd" => Ok(polyv(poly::psubd(c, &f(0)?, nat_arg(arg(1)?)?)?)),
+            "pderiv" => Ok(polyv(poly::pderiv(c, &f(0)?)?)),
+            "ptaylor" => Ok(V::L(poly::ptaylor(c, &f(0)?)?.into_iter().map(polyv).collect())),
+            "strunc" => Ok(polyv(poly::strunc(&f(0)?, nat_arg(arg(1)?)?))),
+            "scomp" => Ok(polyv(poly::scomp(c, &f(0)?, &f(1)?, nat_arg(arg(2)?)?)?)),
+            "sinv" => Ok(polyv(poly::sinv(c, &f(0)?, nat_arg(arg(1)?)?)?)),
             other => Err(Fail::Unsupported(format!("function {other}"))),
         }
     }
@@ -415,6 +424,14 @@ fn lit_value<F: Dom>(c: &F::Ctx, v: &J) -> R<V<F>> {
     }
 }
 
+fn strip_f<F: Dom>(v: &[F]) -> &[F] {
+    let mut n = v.len();
+    while n > 0 && v[n - 1].is_zero() {
+        n -= 1;
+    }
+    &v[..n]
+}
+
 fn strip_v<F: Dom>(v: &[V<F>]) -> &[V<F>] {
     let mut n = v.len();
     while n > 0 && matches!(&v[n - 1], V::S(x) if x.is_zero()) {
@@ -426,10 +443,20 @@ fn strip_v<F: Dom>(v: &[V<F>]) -> &[V<F>] {
 fn same<F: Dom>(a: &V<F>, b: &V<F>) -> bool {
     match (a, b) {
         (V::S(x), V::S(y)) => x.eq_exact(y),
-        (V::L(x), V::L(y)) => {
-            let flat = |v: &[V<F>]| v.iter().all(|e| matches!(e, V::S(_)));
-            let (x, y) = if flat(x) && flat(y) { (strip_v(x), strip_v(y)) } else { (&x[..], &y[..]) };
-            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same(p, q))
+        // Vectors/lists preserve exact dimension (RV-22): never strip trailing zeros.
+        (V::L(x), V::L(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same(p, q)),
+        // Polynomials/series strip trailing zeros (RV-24).
+        (V::P(x), V::P(y)) => {
+            let (xs, ys) = (strip_f(x), strip_f(y));
+            xs.len() == ys.len() && xs.iter().zip(ys).all(|(p, q)| p.eq_exact(q))
+        }
+        (V::P(p), V::L(l)) | (V::L(l), V::P(p)) => {
+            if !l.iter().all(|e| matches!(e, V::S(_))) {
+                return false;
+            }
+            let (ps, ls) = (strip_f(p), strip_v(l));
+            ps.len() == ls.len()
+                && ps.iter().zip(ls).all(|(x, y)| matches!(y, V::S(s) if x.eq_exact(s)))
         }
         _ => false,
     }
@@ -439,6 +466,7 @@ fn show<F: Dom>(v: &V<F>) -> String {
     match v {
         V::S(x) => x.to_string(),
         V::L(xs) => format!("[{}]", xs.iter().map(show).collect::<Vec<_>>().join(", ")),
+        V::P(xs) => format!("[{}]", xs.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", ")),
     }
 }
 
@@ -607,7 +635,14 @@ fn parse_kind(s: &str, declared_grain: &crate::Grain) -> R<crate::Kind> {
     })
 }
 
-fn typed_ev(env: &BTreeMap<String, TV>, e: &E) -> R<TV> {
+fn chk_typed_dom(dom_ctx: Option<QCtx>, z: crate::Z) -> R<crate::Z> {
+    if let Some(qc) = dom_ctx {
+        chk(qc, Rat::from_int(z.value()))?;
+    }
+    Ok(z)
+}
+
+fn typed_ev(env: &BTreeMap<String, TV>, e: &E, dom_ctx: Option<QCtx>) -> R<TV> {
     use crate::Z;
     let sc = |v: TV| -> R<Z> {
         match v {
@@ -624,26 +659,27 @@ fn typed_ev(env: &BTreeMap<String, TV>, e: &E) -> R<TV> {
     Ok(match e {
         E::Int(n) => TV::S(Z::lit(*n)?),
         E::Name(n) => env.get(n).cloned().ok_or_else(|| Fail::Mismatch(format!("unbound {n}")))?,
-        E::Neg(x) => TV::S(sc(typed_ev(env, x)?)?.neg()),
-        E::List(xs) => TV::P(xs.iter().map(|x| sc(typed_ev(env, x)?)).collect::<R<_>>()?),
+        E::Neg(x) => TV::S(chk_typed_dom(dom_ctx, sc(typed_ev(env, x, dom_ctx)?)?.neg())?),
+        E::List(xs) => TV::P(xs.iter().map(|x| sc(typed_ev(env, x, dom_ctx)?)).collect::<R<_>>()?),
         E::Bin('^', a, b) => {
             let E::Int(k) = &**b else { return Err(Fail::Unsupported("non-literal exponent".into())) };
             let exp = u32::try_from(*k).map_err(|_| {
                 Fail::Kernel(KernelError::new(ErrorCode::Overflow, format!("exponent {k} out of u32 range")))
             })?;
-            TV::S(sc(typed_ev(env, a)?)?.pow(exp)?)
+            TV::S(chk_typed_dom(dom_ctx, sc(typed_ev(env, a, dom_ctx)?)?.pow(exp)?)?)
         }
         E::Bin(op, a, b) => {
-            let (x, y) = (sc(typed_ev(env, a)?)?, sc(typed_ev(env, b)?)?);
-            TV::S(match op {
+            let (x, y) = (sc(typed_ev(env, a, dom_ctx)?)?, sc(typed_ev(env, b, dom_ctx)?)?);
+            let res = match op {
                 '+' => x.add(&y)?,
                 '-' => x.sub(&y)?,
                 '*' => x.mul(&y)?,
                 o => return Err(Fail::Unsupported(format!("typed op {o}"))),
-            })
+            };
+            TV::S(chk_typed_dom(dom_ctx, res)?)
         }
         E::Call(f, args) => {
-            let a: Vec<TV> = args.iter().map(|x| typed_ev(env, x)).collect::<R<_>>()?;
+            let a: Vec<TV> = args.iter().map(|x| typed_ev(env, x, dom_ctx)).collect::<R<_>>()?;
             let a2 = |a: &[TV]| -> R<(Vec<Z>, Vec<Z>)> {
                 if a.len() != 2 {
                     return Err(Fail::Format(FormatError::new(format!("{f} takes 2 arguments, got {}", a.len()))));
@@ -745,7 +781,7 @@ fn m_compute_typed(c: &J) -> R<()> {
     }
     let eval_scalar = |expr_s: &str| -> R<Z> {
         let e = parse_expr_alg(expr_s)?;
-        match typed_ev(&env, &e)? {
+        match typed_ev(&env, &e, dom_ctx)? {
             TV::S(z) => Ok(z),
             TV::P(_) => Err(Fail::Mismatch(format!("expected scalar for '{expr_s}'"))),
         }
@@ -803,7 +839,7 @@ fn m_compute_typed(c: &J) -> R<()> {
             return Err(Fail::Format(FormatError::new("let entry must be a [name, expr] pair")));
         }
         let (name, src) = (pair[0].str().to_string(), pair[1].str());
-        let v = typed_ev(&env, &parse_expr_alg(src)?)?;
+        let v = typed_ev(&env, &parse_expr_alg(src)?, dom_ctx)?;
         if let TV::S(z) = &v {
             check_dom(z)?;
         }
@@ -1149,6 +1185,20 @@ fn sym_same(a: &V<SymQ>, b: &V<SymQ>, w: Option<&(Vec<(usize, u32)>, u64)>) -> R
             }
             None => Ok(mpoly::identity(&l.f, &r.f)?),
         },
+        (V::P(x), V::P(y)) => {
+            let xv: Vec<V<SymQ>> = x.iter().cloned().map(V::S).collect();
+            let yv: Vec<V<SymQ>> = y.iter().cloned().map(V::S).collect();
+            sym_same(&V::L(xv), &V::L(yv), w)
+        }
+        (V::P(x), l @ V::L(_)) => {
+            let xv: Vec<V<SymQ>> = x.iter().cloned().map(V::S).collect();
+            sym_same(&V::L(xv), l, w)
+        }
+        (l @ V::L(_), V::P(y)) => {
+            let yv: Vec<V<SymQ>> = y.iter().cloned().map(V::S).collect();
+            sym_same(l, &V::L(yv), w)
+        }
+        (V::P(x), s @ V::S(_)) | (s @ V::S(_), V::P(x)) if x.len() == 1 => sym_same(&V::S(x[0].clone()), s, w),
         (V::L(x), V::L(y)) => {
             let zero = |v: &V<SymQ>| matches!(v, V::S(s) if s.is_zero());
             let trim = |v: &[V<SymQ>]| -> usize {
@@ -1542,6 +1592,27 @@ fn grid<F: Dom>(ctx: &F::Ctx, c: &J) -> R<()> {
         checked: u128::try_from(checked_i).map_err(|_| Fail::Format(FormatError::new("grid.expect.checked must be >= 0")))?,
         skipped: u128::try_from(skipped_i).map_err(|_| Fail::Format(FormatError::new("grid.expect.skipped must be >= 0")))?,
     };
+    let skip_exprs: Vec<String> = match c.get("skip_if_zero") {
+        None => vec![],
+        Some(J::Arr(a)) => a
+            .iter()
+            .map(|s| match s {
+                J::Str(t) => Ok(t.clone()),
+                _ => Err(Fail::Format(FormatError::new("grid.skip_if_zero entries must be strings"))),
+            })
+            .collect::<R<_>>()?,
+        Some(_) => return Err(Fail::Format(FormatError::new("grid.skip_if_zero must be an array of strings"))),
+    };
+    let claim_exprs: Vec<String> = match c.get("claims_nonneg") {
+        Some(J::Arr(a)) if !a.is_empty() => a
+            .iter()
+            .map(|s| match s {
+                J::Str(t) => Ok(t.clone()),
+                _ => Err(Fail::Format(FormatError::new("grid.claims_nonneg entries must be strings"))),
+            })
+            .collect::<R<_>>()?,
+        _ => return Err(Fail::Format(FormatError::new("grid.claims_nonneg must be a non-empty array of strings"))),
+    };
     let side: std::cell::RefCell<Option<Fail>> = std::cell::RefCell::new(None);
     let point = |pt: &[i128]| -> KResult<mpoly::GridPoint> {
         let r = (|| -> R<mpoly::GridPoint> {
@@ -1549,14 +1620,14 @@ fn grid<F: Dom>(ctx: &F::Ctx, c: &J) -> R<()> {
             for (name, v) in names.iter().zip(pt) {
                 env.insert(name.clone(), V::S(F::from_int(ctx, *v)?));
             }
-            for s in c.get("skip_if_zero").map(J::arr).unwrap_or(&[]) {
-                if scalar(&eval(ctx, &env, s.str())?)?.is_zero() {
+            for s in &skip_exprs {
+                if scalar(&eval(ctx, &env, s)?)?.is_zero() {
                     return Ok(mpoly::GridPoint::Skip);
                 }
             }
             run_lets(ctx, c.get("let").unwrap_or(&J::Null), &mut env)?;
-            for s in c.get("claims_nonneg").map(J::arr).unwrap_or(&[]) {
-                if !scalar(&eval(ctx, &env, s.str())?)?.ge0() {
+            for s in &claim_exprs {
+                if !scalar(&eval(ctx, &env, s)?)?.ge0() {
                     return Ok(mpoly::GridPoint::Checked(false));
                 }
             }
@@ -2027,6 +2098,37 @@ fn proc_live<F: Dom>(ctx: &F::Ctx, c: &J, lv: &J) -> R<()> {
     Ok(())
 }
 
+fn proc_check_base_init<G: Dom>(ctx: &G::Ctx, c: &J) -> R<()> {
+    let (Some(cons), Some(base), Some(init_obj)) = (c.get("conserved"), c.get("base_value"), c.get("init")) else {
+        return Ok(());
+    };
+    let vars = names(c.get("state"));
+    let mut env: BTreeMap<String, V<G>> = BTreeMap::new();
+    for v in &vars {
+        let iv = init_obj
+            .get(v)
+            .ok_or_else(|| Fail::Format(FormatError::new(format!("process.init missing '{v}'"))))?;
+        let val = match iv {
+            J::Str(s) => eval(ctx, &env, s)?,
+            other => lit_value(ctx, other)?,
+        };
+        env.insert(v.clone(), val);
+    }
+    let b = scalar(&eval(ctx, &env, base.str())?)?;
+    let actual = scalar(&eval(ctx, &env, cons.str())?)?;
+    if !actual.eq_exact(&b) {
+        return Err(
+            KernelError::new(
+                ErrorCode::InvariantFails,
+                format!("conserved quantity {actual} != base_value {b} at step 0"),
+            )
+            .at_step(0)
+            .into(),
+        );
+    }
+    Ok(())
+}
+
 fn m_process(c: &J) -> R<bool> {
     if c.get("run").and_then(|r| r.get("symbolic")).is_some() {
         return Err(Fail::Unsupported("symbolic process run".into()));
@@ -2043,6 +2145,9 @@ fn m_process(c: &J) -> R<bool> {
         let states = with_domain(runj.get("domain"), |q| proc_run::<QW>(&q, c, runj), |f| proc_run::<Fp>(&f, c, runj))?;
         let cd = runj.get("claim_domain").or_else(|| runj.get("domain"));
         with_domain(cd, |q| proc_conserved::<QW>(&q, c, &states), |f| proc_conserved::<Fp>(&f, c, &states))?;
+    } else if c.get("conserved").is_some() && c.get("base_value").is_some() && c.get("init").is_some() {
+        // Always verify C(init) == base_value even without a `run` block (RV-42).
+        with_domain(c.get("domain"), |q| proc_check_base_init::<QW>(&q, c), |f| proc_check_base_init::<Fp>(&f, c))?;
     }
     if let Some(lv) = c.get("live") {
         with_domain(lv.get("domain"), |q| proc_live::<QW>(&q, c, lv), |f| proc_live::<Fp>(&f, c, lv))?;

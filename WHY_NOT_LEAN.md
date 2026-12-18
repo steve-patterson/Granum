@@ -26,7 +26,7 @@ When someone asks why we don't simply build Granum on top of **Lean 4**, it help
 
 Lean's kernel is cleaner than many outside critics assume:
 
-- **No classical axioms are hardcoded.** The Axiom of Choice (`Classical.choice`), the Law of Excluded Middle, and the real numbers are *not* built into the C++ kernel; they are introduced externally via `add_axiom` (`environment.cpp`).
+- **No classical axioms are hardcoded.** The Axiom of Choice (`Classical.choice`) is *not* built into the C++ kernel; it is declared externally via `add_axiom` (`environment.cpp`). From `Classical.choice`, `propext`, and `Quot.sound`, the standard library derives the Law of Excluded Middle (Diaconescu's theorem), and `Mathlib` constructs the real numbers as equivalence classes of rational Cauchy sequences via `Quot`.
 - **Dependent types fit the spirit of explicit-grain typing.** Indexing types by grains, widths, nonzero obligations, and sealed finite invariants is conceptually natural in a dependent type theory.
 - **Fast finite reduction already exists in pockets.** `type_checker.cpp` supports proofs by reflection (`decide`) and accelerated exact natural-number reduction (`reduce_nat`), guarded by a 128 MB memory limit (`LEAN_NAT_MAX_SIZE`).
 
@@ -94,12 +94,12 @@ Reading Lean's kernel highlights a clear structural lesson: most of its ~8,400 l
 
 Drop that apparatus and build directly around finite types, declared grains and widths, measure kinds, quantifier-free finitary algebra, native exact integers/rationals/bit-matrices, and explicit finite certificates, and the **target architecture** is a compact, uniform trusted kernel (under ~3,000 lines) that is faithful to the mathematics by construction.
 
-We want to be completely transparent about where the current `v0.3.1` prototype stands relative to that target:
+We want to be completely transparent about where the current `v0.3.2` prototype stands relative to that target:
 
 - **Core kernel primitives (`rust/src/kernel/`):** `4,903` lines of zero-dependency, `#![forbid(unsafe_code)]`, float-free Rust (including our stack-allocated 1024-bit finite `BigInt`).
 - **Exact math & certificate library (`rust/src/library/`):** `5,745` lines (`Rat`, multivariate polynomials & SOS checking, chromogeometry, symmetry & transport, finite abstraction, finite orders, causal-set growth, `Est` registry & comparisons).
-- **Unified JSON claim checker & CLI (`rust/src/checker/`, `format.rs`, `lib.rs`, `granum_check.rs`):** `7,639` lines.
-- **Full end-to-end `granum_check` TCB today:** **`18,287` lines.**
+- **Unified JSON claim checker & CLI (`rust/src/checker/`, `format.rs`, `lib.rs`, `granum_check.rs`):** `7,981` lines.
+- **Full end-to-end `granum_check` TCB today:** **`18,629` lines.**
 
 Right now, `granum_check` is a closed-menu certificate checker whose end-to-end TCB is larger than Lean's C++ kernel because domains like causal sets, chromogeometry, and `Est` comparisons are implemented as Rust modules rather than user-defined Granum libraries. Moving toward the smaller, uniform target kernel requires implementing the static elaborator for Granum's `fold`-only total core language (`KERNEL_SPEC_v0.1.1.md` §2.5) and quantifier-free induction (§10 Q3), so those domains move *above* the trusted kernel as ordinary library code.
 

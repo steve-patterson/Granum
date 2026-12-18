@@ -1,0 +1,639 @@
+[
+  {
+    "id": "RV-01",
+    "file": "cases/RV-01.json",
+    "topic": "Incrementing x fails to conserve x",
+    "location": "checker/mod.rs 288–298,369–437 and checker/causal.rs 1236–1688,1806–1817",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": "InvariantFails"
+  },
+  {
+    "id": "RV-02",
+    "file": "cases/RV-02.json",
+    "topic": "Renaming x to model cannot establish conservation",
+    "location": "checker/mod.rs 288–298,369–437 and checker/causal.rs 1236–1688,1806–1817",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "reject",
+      "format_error",
+      "skip"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-03",
+    "file": "cases/RV-03.json",
+    "topic": "Identity step conserves the state, including a state named model",
+    "location": "checker/mod.rs 288–298,369–437 and checker/causal.rs 1236–1688,1806–1817",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-04",
+    "file": "cases/RV-04.json",
+    "topic": "A one-element reflexive order is an order",
+    "location": "checker/mod.rs 288–298,369–437 and checker/causal.rs 1236–1688,1806–1817",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-05",
+    "file": "cases/RV-05.json",
+    "topic": "An additional true order claim cannot rescue failed induction",
+    "location": "checker/mod.rs 288–298,369–437 and checker/causal.rs 1236–1688,1806–1817",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "reject",
+      "format_error",
+      "skip"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-06",
+    "file": "cases/RV-06.json",
+    "topic": "A mixed group of true statements should be supported or skipped",
+    "location": "checker/mod.rs 288–298,369–437 and checker/causal.rs 1236–1688,1806–1817",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass",
+      "skip"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-07",
+    "file": "cases/RV-07.json",
+    "topic": "The identity generates a group of order one, never two",
+    "location": "checker/mod.rs 244–262,451–466 and v0.3 schema 825–850",
+    "rules": "v03_comma_patch",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-08",
+    "file": "cases/RV-08.json",
+    "topic": "The identity generates the trivial group",
+    "location": "checker/mod.rs 244–262,451–466 and v0.3 schema 825–850",
+    "rules": "v03_comma_patch",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-09",
+    "file": "cases/RV-09.json",
+    "topic": "Reject competing entry.check and check fields, or judge the outer false claim",
+    "location": "checker/mod.rs 244–262,451–466 and v0.3 schema 825–850",
+    "rules": "v03_comma_patch",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "format_error",
+      "reject"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-10",
+    "file": "cases/RV-10.json",
+    "topic": "Untyped four-bit sum overflows before subtraction",
+    "location": "checker/algebra.rs 59–71,610–647,714–719,800–809",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": "Overflow"
+  },
+  {
+    "id": "RV-11",
+    "file": "cases/RV-11.json",
+    "topic": "An intermediate 8 cannot fit a signed four-bit domain",
+    "location": "checker/algebra.rs 59–71,610–647,714–719,800–809",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "reject",
+      "format_error",
+      "skip"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-12",
+    "file": "cases/RV-12.json",
+    "topic": "Naming the intermediate should leave the overflow verdict unchanged",
+    "location": "checker/algebra.rs 59–71,610–647,714–719,800–809",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": "Overflow"
+  },
+  {
+    "id": "RV-13",
+    "file": "cases/RV-13.json",
+    "topic": "Five-bit arithmetic can hold the sum",
+    "location": "checker/algebra.rs 59–71,610–647,714–719,800–809",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-14",
+    "file": "cases/RV-14.json",
+    "topic": "The intermediate minus one leaves the natural domain",
+    "location": "checker/algebra.rs 59–71,610–647,714–719,800–809",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "reject",
+      "format_error",
+      "skip"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-15",
+    "file": "cases/RV-15.json",
+    "topic": "Unit multiplication erases both kinds under the current specification",
+    "location": "kernel/scalar.rs 260–271",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "documented_limit",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-16",
+    "file": "cases/RV-16.json",
+    "topic": "A single birth from an empty causal set produces one event",
+    "location": "checker/causal.rs 1236–1249,1307–1381 and causal.schema.json growth",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-17",
+    "file": "cases/RV-17.json",
+    "topic": "Sequential growth must refuse delta two under the schema commentary",
+    "location": "checker/causal.rs 1236–1249,1307–1381 and causal.schema.json growth",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "reject",
+      "format_error",
+      "skip"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-18",
+    "file": "cases/RV-18.json",
+    "topic": "Two declared growth steps cannot be certified using one input",
+    "location": "checker/causal.rs 1236–1249,1307–1381 and causal.schema.json growth",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "reject",
+      "format_error",
+      "skip"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-19",
+    "file": "cases/RV-19.json",
+    "topic": "A path weight of two cannot be verified without dynamics",
+    "location": "checker/causal.rs 1236–1249,1307–1381 and causal.schema.json growth",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "reject",
+      "format_error",
+      "skip"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-20",
+    "file": "cases/RV-20.json",
+    "topic": "Once dynamics are given, the wrong path weight must fail",
+    "location": "checker/causal.rs 1236–1249,1307–1381 and causal.schema.json growth",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-21",
+    "file": "cases/RV-21.json",
+    "topic": "A first birth has unit probability under percolation",
+    "location": "checker/causal.rs 1236–1249,1307–1381 and causal.schema.json growth",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-22",
+    "file": "cases/RV-22.json",
+    "topic": "Adding two two-dimensional vectors cannot produce a three-dimensional vector",
+    "location": "checker/algebra.rs 418–433 and 1498–1504",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "reject",
+      "format_error",
+      "skip"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-23",
+    "file": "cases/RV-23.json",
+    "topic": "A nonzero extra coordinate must also fail",
+    "location": "checker/algebra.rs 418–433 and 1498–1504",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-24",
+    "file": "cases/RV-24.json",
+    "topic": "A polynomial can have its trailing zero stripped",
+    "location": "checker/algebra.rs 418–433 and 1498–1504",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-25",
+    "file": "cases/RV-25.json",
+    "topic": "A box containing only zero validates one transition. It cannot establish unbounded safety",
+    "location": "checker/algebra.rs 1818–1895 and kernel spec section 5.3",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "scope",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-26",
+    "file": "cases/RV-26.json",
+    "topic": "Covering both satisfying states exposes the failed invariant at the next step",
+    "location": "checker/algebra.rs 1818–1895 and kernel spec section 5.3",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": "InvariantFails"
+  },
+  {
+    "id": "RV-27",
+    "file": "cases/RV-27.json",
+    "topic": "A grid containing a negative constant fails",
+    "location": "checker/algebra.rs 1517–1565 and checker/common.rs 738–877",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": "CertificateInvalid[grid]"
+  },
+  {
+    "id": "RV-28",
+    "file": "cases/RV-28.json",
+    "topic": "Reject a string occupying the grid assertion array",
+    "location": "checker/algebra.rs 1517–1565 and checker/common.rs 738–877",
+    "rules": "v02",
+    "schema_valid": false,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "format_error"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-29",
+    "file": "cases/RV-29.json",
+    "topic": "A nonnegativity certificate cannot invent the assumption x is nonnegative",
+    "location": "checker/algebra.rs 1192–1230 and library/mpoly.rs sos_check",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": "CertificateInvalid[sos]"
+  },
+  {
+    "id": "RV-30",
+    "file": "cases/RV-30.json",
+    "topic": "An explicitly conditional nonnegativity claim is valid",
+    "location": "checker/algebra.rs 1192–1230 and library/mpoly.rs sos_check",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-31",
+    "file": "cases/RV-31.json",
+    "topic": "Adjacent pairs on the four-cycle do not yield deterministic dynamics",
+    "location": "library/abstraction.rs 110–164,187–270 and checker/v03.rs 621–722",
+    "rules": "v03_comma_patch",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": "CertificateInvalid[congruence]"
+  },
+  {
+    "id": "RV-32",
+    "file": "cases/RV-32.json",
+    "topic": "Parity on the four-cycle does preserve deterministic dynamics",
+    "location": "library/abstraction.rs 110–164,187–270 and checker/v03.rs 621–722",
+    "rules": "v03_comma_patch",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-33",
+    "file": "cases/RV-33.json",
+    "topic": "The active class has two possible successors and a bounded observable",
+    "location": "library/abstraction.rs 110–164,187–270 and checker/v03.rs 621–722",
+    "rules": "v03_comma_patch",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-34",
+    "file": "cases/RV-34.json",
+    "topic": "The claimed upper bound misses an active value",
+    "location": "library/abstraction.rs 110–164,187–270 and checker/v03.rs 621–722",
+    "rules": "v03_comma_patch",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-35",
+    "file": "cases/RV-35.json",
+    "topic": "An unused observable still has a malformed rational denominator",
+    "location": "library/abstraction.rs 110–164,187–270 and checker/v03.rs 621–722",
+    "rules": "v03_comma_patch",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "format_error",
+      "reject"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-36",
+    "file": "cases/RV-36.json",
+    "topic": "Whitespace does not describe a lossy projection",
+    "location": "library/abstraction.rs 110–164,187–270 and checker/v03.rs 621–722",
+    "rules": "v03_comma_patch",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": "UndeclaredAbstraction"
+  },
+  {
+    "id": "RV-37",
+    "file": "cases/RV-37.json",
+    "topic": "An empty class gets a conventional self-loop in the deterministic quotient",
+    "location": "library/abstraction.rs 110–164,187–270 and checker/v03.rs 621–722",
+    "rules": "v03_comma_patch",
+    "schema_valid": true,
+    "role": "documented_limit",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-38",
+    "file": "cases/RV-38.json",
+    "topic": "Distinct directed maps can compose to a nonidentity loop",
+    "location": "library/symmetry.rs 827–956",
+    "rules": "v03_comma_patch",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-39",
+    "file": "cases/RV-39.json",
+    "topic": "A quarter turn does not equal the identity",
+    "location": "library/symmetry.rs 827–956",
+    "rules": "v03_comma_patch",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-40",
+    "file": "cases/RV-40.json",
+    "topic": "Two identity maps give a flat loop",
+    "location": "library/symmetry.rs 827–956",
+    "rules": "v03_comma_patch",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-41",
+    "file": "cases/RV-41.json",
+    "topic": "The identity preserves zero from initial zero",
+    "location": "checker/algebra.rs 1673–1793 and 2030–2050, KERNEL_SPEC_v0.1.1 section 5.3",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-42",
+    "file": "cases/RV-42.json",
+    "topic": "A step identity alone cannot establish a declared base value of one from initial zero",
+    "location": "checker/algebra.rs 1673–1793 and 2030–2050, KERNEL_SPEC_v0.1.1 section 5.3",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "reject",
+      "format_error",
+      "skip"
+    ],
+    "required_tag": null
+  },
+  {
+    "id": "RV-43",
+    "file": "cases/RV-43.json",
+    "topic": "Adding a run exposes the false base value at the initial state",
+    "location": "checker/algebra.rs 1673–1793 and 2030–2050, KERNEL_SPEC_v0.1.1 section 5.3",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "reject",
+    "minimum": [
+      "reject"
+    ],
+    "required_tag": "InvariantFails"
+  },
+  {
+    "id": "RV-44",
+    "file": "cases/RV-44.json",
+    "topic": "The initial value and the run agree at zero",
+    "location": "checker/algebra.rs 1673–1793 and 2030–2050, KERNEL_SPEC_v0.1.1 section 5.3",
+    "rules": "v02",
+    "schema_valid": true,
+    "role": "test",
+    "prediction": "pass",
+    "minimum": [
+      "pass"
+    ],
+    "required_tag": null
+  }
+]

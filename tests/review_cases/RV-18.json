@@ -1,0 +1,49 @@
+{
+  "id": "RV-18",
+  "area": "review",
+  "kind": "process",
+  "title": "Two declared growth steps cannot be certified using one input",
+  "source": [
+    {
+      "ref": "REVIEW",
+      "where": "checker/causal.rs 1236–1249,1307–1381 and causal.schema.json growth"
+    }
+  ],
+  "verification": "UNVERIFIED",
+  "statement": "Two declared growth steps cannot be certified using one input",
+  "features": [
+    "review"
+  ],
+  "check": {
+    "method": "process",
+    "model": "sequential-growth",
+    "state": [
+      "C",
+      "ea",
+      "eb"
+    ],
+    "input": "stem",
+    "init": {
+      "k": 0
+    },
+    "step": {
+      "rule": "grow_stem"
+    },
+    "growth": {
+      "delta": 1,
+      "cap": 3
+    },
+    "run": {
+      "steps": 2,
+      "inputs": [
+        []
+      ],
+      "expect": {
+        "n": 1,
+        "outputs": [
+          "Out"
+        ]
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-# granum_check — judge one claim with granum_kernel (v0.3.1)
+# granum_check — judge one claim with granum_kernel (v0.3.2)
 
 `granum_check` reads **one** suite entry (a JSON object of the same shape as one item of
 `entries` or `format_tests` in `tests/wildberger_suite.json` or
@@ -36,7 +36,7 @@ suites, but a GUI should pass `--suite` when it knows which suite the entry came
  "partial":true|false,
  "id":"<entry id> | null",
  "suite":"wildberger|causal|null",
- "kernel":"granum v0.3.1"}
+ "kernel":"granum v0.3.2"}
 ```
 
 (The output is a single line. It is wrapped here only to make it readable.)
@@ -63,7 +63,7 @@ Pass (Wildberger RT-01):
 
 ```sh
 $ python3 -c "import json;print(json.dumps(json.load(open('../tests/wildberger_suite.json'))['entries'][0]))" | target/release/granum_check
-{"verdict":"pass","tag":null,"path":null,"reason":"claim verified exactly by the kernel","matches_expected":null,"expected":null,"partial":false,"id":"RT-01","suite":"wildberger","kernel":"granum v0.3.1"}
+{"verdict":"pass","tag":null,"path":null,"reason":"claim verified exactly by the kernel","matches_expected":null,"expected":null,"partial":false,"id":"RT-01","suite":"wildberger","kernel":"granum v0.3.2"}
 $ echo $?
 0
 ```
@@ -72,7 +72,7 @@ Reject (Wildberger `RJ-18`, Blue quadrance plus red quadrance is a KindMismatch)
 
 ```sh
 $ python3 -c "import json;print(json.dumps([e for e in json.load(open('../tests/wildberger_suite.json'))['entries'] if e['id']=='RJ-18'][0]))" | target/release/granum_check
-{"verdict":"reject","tag":"KindMismatch","path":null,"reason":"kernel rejected the claim: KindMismatch: add: kind QuadB vs QuadR","matches_expected":true,"expected":"KindMismatch","partial":false,"id":"RJ-18","suite":"wildberger","kernel":"granum v0.3.1"}
+{"verdict":"reject","tag":"KindMismatch","path":null,"reason":"kernel rejected the claim: KindMismatch: add: kind QuadB vs QuadR","matches_expected":true,"expected":"KindMismatch","partial":false,"id":"RJ-18","suite":"wildberger","kernel":"granum v0.3.2"}
 $ echo $?
 0
 ```
@@ -81,7 +81,7 @@ Pass (v0.3 toggleable space preset: `minkowski_1_1` with mixed `tick`/`px` grain
 
 ```sh
 $ printf '%s\n' '{"kind":"exact","check":{"method":"symmetry","space":{"preset":"minkowski_1_1","time_grain":"tick","space_grain":"px"},"site":0,"kind":"rational","generators":[[["5/4@1","3/4@tick/px"],["3/4@px/tick","5/4@1"]]],"expect":{"regrain_factor":4}}}' | target/release/granum_check
-{"verdict":"pass","tag":null,"path":null,"reason":"claim verified exactly by the kernel","matches_expected":null,"expected":null,"partial":false,"id":null,"suite":"wildberger","kernel":"granum v0.3.1"}
+{"verdict":"pass","tag":null,"path":null,"reason":"claim verified exactly by the kernel","matches_expected":null,"expected":null,"partial":false,"id":null,"suite":"wildberger","kernel":"granum v0.3.2"}
 $ echo $?
 0
 ```
@@ -90,7 +90,7 @@ Pass (v0.3 replicated space preset: 2-site `euclidean_2d` loop with non-trivial 
 
 ```sh
 $ printf '%s\n' '{"kind":"exact","check":{"method":"transport","space":{"preset":"euclidean_2d","grain":"px","sites":2},"edges":[{"from":0,"to":1,"map":[["1@1",0],[0,"1@1"]]},{"from":1,"to":0,"map":[[0,"-1@1"],["1@1",0]]}],"expect":{"flat_loop":false,"holonomy":[[0,"-1@1"],["1@1",0]]}}}' | target/release/granum_check
-{"verdict":"pass","tag":null,"path":null,"reason":"claim verified exactly by the kernel","matches_expected":null,"expected":null,"partial":false,"id":null,"suite":"wildberger","kernel":"granum v0.3.1"}
+{"verdict":"pass","tag":null,"path":null,"reason":"claim verified exactly by the kernel","matches_expected":null,"expected":null,"partial":false,"id":null,"suite":"wildberger","kernel":"granum v0.3.2"}
 $ echo $?
 0
 ```

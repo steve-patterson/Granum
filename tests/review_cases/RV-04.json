@@ -1,0 +1,33 @@
+{
+  "id": "RV-04",
+  "area": "review",
+  "kind": "exact",
+  "title": "A one-element reflexive order is an order",
+  "source": [
+    {
+      "ref": "REVIEW",
+      "where": "checker/mod.rs 288–298,369–437 and checker/causal.rs 1236–1688,1806–1817"
+    }
+  ],
+  "verification": "UNVERIFIED",
+  "statement": "A one-element reflexive order is an order",
+  "features": [
+    "review"
+  ],
+  "check": {
+    "method": "compute",
+    "domain": {
+      "grain": "Q",
+      "width": 16
+    },
+    "let": [
+      [
+        "r",
+        "rel_is_order(refl_rel(1, []))"
+      ]
+    ],
+    "expect": {
+      "r": true
+    }
+  }
+}

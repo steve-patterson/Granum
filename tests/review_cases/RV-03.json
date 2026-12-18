@@ -1,0 +1,36 @@
+{
+  "id": "RV-03",
+  "area": "review",
+  "kind": "process",
+  "title": "Identity step conserves the state, including a state named model",
+  "source": [
+    {
+      "ref": "REVIEW",
+      "where": "checker/mod.rs 288–298,369–437 and checker/causal.rs 1236–1688,1806–1817"
+    }
+  ],
+  "verification": "UNVERIFIED",
+  "statement": "Identity step conserves the state, including a state named model",
+  "features": [
+    "review"
+  ],
+  "check": {
+    "method": "process",
+    "state": [
+      "model"
+    ],
+    "init": {
+      "model": "0"
+    },
+    "step": {
+      "map": {
+        "model": "model"
+      }
+    },
+    "conserved": "model",
+    "base_value": "0",
+    "certificate": {
+      "inductive": true
+    }
+  }
+}

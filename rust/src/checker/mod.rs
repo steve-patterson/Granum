@@ -15,7 +15,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use crate::{ErrorCode, EstDetail, FormatError, KernelError};
 use common::{parse_json_strict, with_spec, SpecMode, J};
 
-pub const KERNEL_VERSION: &str = "granum v0.3.1";
+pub const KERNEL_VERSION: &str = "granum v0.3.2";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SuiteHalf {
@@ -284,18 +284,9 @@ fn judge_v03(e: &J, payload: &J) -> Out {
 
 // ----------------------------------------------------------------------------- semantic routing (§4.1)
 
-/// Semantic `check` keys used exclusively by the causal-set half.
-const CAUSAL_KEYS: &[&str] = &[
-    "model",
-    "growth",
-    "dynamics",
-    "measure",
-    "expect_est",
-    "expect_exact",
-    "tags",
-    "expect_class",
-    "covariant_form",
-];
+/// Claim-level structural keys used exclusively by the causal-set half.
+const CAUSAL_PROCESS_KEYS: &[&str] = &["model", "growth", "dynamics", "measure", "covariant_form"];
+const CAUSAL_CLAIM_KEYS: &[&str] = &["expect_est", "expect_exact", "tags", "covariant_form"];
 
 /// Expression built-ins used exclusively by the causal-set half.
 const CAUSAL_FNS: &[&str] = &[
@@ -364,22 +355,6 @@ const CAUSAL_FNS: &[&str] = &[
     "width",
 ];
 
-const SKIP_ROUTING_KEYS: &[&str] = &["expect_detail", "expect_format_error", "note", "notes", "title", "name"];
-
-fn has_causal_structure(j: &J) -> bool {
-    match j {
-        J::Obj(kv) => kv.iter().any(|(k, v)| {
-            if SKIP_ROUTING_KEYS.contains(&k.as_str()) {
-                return false;
-            }
-            CAUSAL_KEYS.contains(&k.as_str()) || has_causal_structure(v)
-        }),
-        J::Arr(a) => a.iter().any(has_causal_structure),
-        J::Str(s) => has_causal_call(s),
-        _ => false,
-    }
-}
-
 fn has_causal_call(s: &str) -> bool {
     let bytes = s.as_bytes();
     let mut i = 0usize;
@@ -407,21 +382,207 @@ fn has_causal_call(s: &str) -> bool {
     false
 }
 
-fn is_causal_payload(payload: &J) -> bool {
-    let method = payload.get("method").map(J::str).unwrap_or("");
-    if has_causal_structure(payload)
-        || (method == "order" && payload.get("let").is_some_and(|l| !l.arr().is_empty()))
-        || (method == "identity" && payload.get("inputs").is_some())
-    {
-        return true;
+/// Check only expression strings inside `let` RHS (`[name, expr]`) — never binder names.
+fn let_has_causal_call(j: &J) -> bool {
+    j.arr().iter().any(|item| match item {
+        J::Arr(pair) => pair.get(1).is_some_and(|rhs| matches!(rhs, J::Str(s) if has_causal_call(s))),
+        _ => false,
+    })
+}
+
+/// Check expression strings inside a claim's `claims` / `nonzero` arrays.
+fn expr_tree_has_causal_call(j: &J) -> bool {
+    match j {
+        J::Str(s) => has_causal_call(s),
+        J::Arr(a) => a.iter().any(expr_tree_has_causal_call),
+        _ => false,
     }
-    if method == "reject" {
-        return payload.get("inner").is_some_and(is_causal_payload);
-    }
-    if method == "all" {
-        return payload.get("checks").is_some_and(|cs| cs.arr().iter().any(is_causal_payload));
+}
+
+/// Check `inputs` values (never variable names) for causal expression calls or causal est records.
+fn inputs_have_causal_marker(j: &J) -> bool {
+    let J::Obj(kv) = j else {
+        return false;
+    };
+    kv.iter().any(|(_, v)| match v {
+        J::Str(s) => has_causal_call(s),
+        J::Obj(_) => v.get("estimator").is_some(),
+        _ => false,
+    })
+}
+
+/// Check predicate `holds` expressions in process `invariant` / `live`.
+fn predicate_has_causal_call(p: &J) -> bool {
+    if let Some(J::Arr(hs)) = p.get("holds") {
+        if hs.iter().any(|h| matches!(h, J::Str(s) if has_causal_call(s))) {
+            return true;
+        }
     }
     false
+}
+
+/// Method-aware semantic classifier: inspects only claim-level structural keys
+/// and actual expression slots — never user variable names or free-text fields.
+fn is_causal_payload(payload: &J) -> bool {
+    let J::Obj(_) = payload else {
+        return false;
+    };
+    let method = payload.get("method").map(J::str).unwrap_or("");
+    match method {
+        "process" => {
+            // An algebra map/conservation process NEVER routes to causal,
+            // even if a user variable happens to be named `model` or `growth`.
+            if payload.get("conserved").is_some()
+                || payload.get("base_value").is_some()
+                || payload.get("step").and_then(|s| s.get("map")).is_some()
+            {
+                return false;
+            }
+            if CAUSAL_PROCESS_KEYS.iter().any(|k| payload.get(k).is_some()) {
+                return true;
+            }
+            if let Some(step) = payload.get("step") {
+                if matches!(step, J::Str(_)) || step.get("rule").is_some() {
+                    return true;
+                }
+            }
+            if payload
+                .get("certificate")
+                .and_then(|c| c.get("exhaustive"))
+                .and_then(|ex| ex.get("states_k_max"))
+                .is_some()
+            {
+                return true;
+            }
+            if let Some(lv) = payload.get("live") {
+                if lv.get("states_k_max").is_some()
+                    || lv.get("predicate").is_some_and(predicate_has_causal_call)
+                    || lv.get("psi").is_some()
+                {
+                    return true;
+                }
+            }
+            if let Some(inv) = payload.get("invariant") {
+                let has_causal_inv = match inv {
+                    J::Arr(items) => items.iter().any(|it| {
+                        it.get("predicate").is_some_and(predicate_has_causal_call)
+                            || predicate_has_causal_call(it)
+                    }),
+                    J::Obj(_) => {
+                        inv.get("predicate").is_some_and(predicate_has_causal_call)
+                            || predicate_has_causal_call(inv)
+                    }
+                    _ => false,
+                };
+                if has_causal_inv {
+                    return true;
+                }
+            }
+            false
+        }
+        "compute" => {
+            CAUSAL_CLAIM_KEYS.iter().any(|k| payload.get(k).is_some())
+                || payload.get("let").is_some_and(let_has_causal_call)
+                || payload.get("inputs").is_some_and(inputs_have_causal_marker)
+        }
+        "identity" => {
+            CAUSAL_CLAIM_KEYS.iter().any(|k| payload.get(k).is_some())
+                || payload.get("inputs").is_some()
+                || payload.get("let").is_some_and(let_has_causal_call)
+                || payload.get("claims").is_some_and(expr_tree_has_causal_call)
+        }
+        "order" | "conv_pair" => {
+            CAUSAL_CLAIM_KEYS.iter().any(|k| payload.get(k).is_some())
+                || payload.get("let").is_some_and(|l| !l.arr().is_empty())
+                || ["R", "P", "S", "strict_form"]
+                    .iter()
+                    .any(|k| payload.get(k).is_some_and(|v| matches!(v, J::Str(s) if has_causal_call(s))))
+        }
+        "reject" => payload.get("inner").is_some_and(is_causal_payload),
+        "all" => payload.get("checks").is_some_and(|cs| cs.arr().iter().any(is_causal_payload)),
+        _ => false,
+    }
+}
+
+/// Validate that a top-level submission has one unambiguous claim envelope and
+/// return the inner claim payload.
+fn extract_payload(e: &J) -> Result<&J, FormatError> {
+    let has_entry = e.get("entry").is_some();
+    let has_check = e.get("check").is_some();
+    let has_method = e.get("method").is_some();
+    let count = usize::from(has_entry)
+        .saturating_add(usize::from(has_check))
+        .saturating_add(usize::from(has_method));
+    if count > 1 {
+        return Err(FormatError::new(
+            "ambiguous claim envelope: submission may contain at most one of 'entry', 'check', or top-level 'method'",
+        ));
+    }
+    if let Some(ent) = e.get("entry") {
+        if e.get("expect_format_error").is_none() {
+            return Err(FormatError::new(
+                "top-level 'entry' wrapper is only valid in format tests (with 'expect_format_error')",
+            ));
+        }
+        if !matches!(ent, J::Obj(_)) {
+            return Err(FormatError::new("entry must be a JSON object"));
+        }
+        if ent.get("entry").is_some()
+            || (ent.get("check").is_some() && ent.get("method").is_some())
+        {
+            return Err(FormatError::new("ambiguous nested claim inside 'entry'"));
+        }
+        return Ok(ent.get("check").unwrap_or(ent));
+    }
+    Ok(e.get("check").unwrap_or(e))
+}
+
+/// Dispatch one claim payload (used for per-child evaluation of `method: "all"`).
+fn judge_dispatched_claim(c: &J, explicit_half: Option<SuiteHalf>) -> Out {
+    if v03::is_v03(c) {
+        return alg_out(&v03::check(c));
+    }
+    if c.get("method").map(J::str) == Some("all") && explicit_half.is_none() {
+        let Some(J::Arr(subs)) = c.get("checks") else {
+            return format_out(&FormatError::new("all: 'checks' must be a non-empty array"));
+        };
+        if subs.is_empty() {
+            return format_out(&FormatError::new("all: 'checks' must be non-empty"));
+        }
+        for sub in subs {
+            let o = judge_dispatched_claim(sub, None);
+            if o.verdict != "pass" {
+                return o;
+            }
+        }
+        return Out::new("pass", "claim verified exactly by the kernel");
+    }
+    let half = explicit_half.unwrap_or_else(|| {
+        if is_causal_payload(c) {
+            SuiteHalf::Causal
+        } else {
+            SuiteHalf::Wildberger
+        }
+    });
+    match half {
+        SuiteHalf::Wildberger => alg_out(&algebra::check(c)),
+        SuiteHalf::Causal => cau_out(&causal::check(c)),
+    }
+}
+
+/// Judge a top-level `method: "all"` entry with per-child semantic routing so
+/// mixed algebra/causal/v0.3 children are each verified by their own interpreter.
+fn judge_all_entry(e: &J, payload: &J) -> Out {
+    if let Err(m) = common::v02_envelope(e) {
+        return format_out(&FormatError::new(m));
+    }
+    if let Err(m) = common::no_floats(e, "entry") {
+        return format_out(&FormatError::new(m));
+    }
+    if let Err(m) = common::closed_objects(payload) {
+        return format_out(&FormatError::new(m));
+    }
+    judge_dispatched_claim(payload, None)
 }
 
 /// Route a claim strictly from its semantic `check` payload (§4.1: non-semantic
@@ -454,18 +615,36 @@ pub fn judge_claim_text(text: &str, explicit_half: Option<SuiteHalf>) -> Out {
         Ok(_) => return Out::new("format_error", "input is not a JSON object (expected one suite entry)"),
         Err(m) => return Out::new("format_error", format!("input is not valid JSON: {m}")),
     };
-    let target = e.get("entry").unwrap_or(&e);
-    let payload = target.get("check").unwrap_or(target);
+    let id = e.get("id").map(|i| i.str().to_string()).filter(|s| !s.is_empty());
+    let payload = match extract_payload(&e) {
+        Ok(p) => p,
+        Err(f) => {
+            let mut o = format_out(&f);
+            o.id = id;
+            return o;
+        }
+    };
     if v03::is_v03(payload) {
-        let id = e.get("id").map(|i| i.str().to_string()).filter(|s| !s.is_empty());
         let judged = catch_unwind(AssertUnwindSafe(|| with_spec(SpecMode::V02, || judge_v03(&e, payload))));
         let mut o = judged.unwrap_or_else(|p| Out::new("internal_error", format!("internal checker panic: {}", panic_text(p.as_ref()))));
         o.id = id;
         o.suite = Some(explicit_half.unwrap_or(SuiteHalf::Wildberger));
         return o;
     }
+    // Per-child dispatch for top-level `method: "all"` when no explicit suite is forced
+    // and not a format test.
+    if explicit_half.is_none()
+        && e.get("expect_format_error").is_none()
+        && payload.get("method").map(J::str) == Some("all")
+    {
+        let half = detect_half(&e);
+        let judged = catch_unwind(AssertUnwindSafe(|| with_spec(SpecMode::V02, || judge_all_entry(&e, payload))));
+        let mut o = judged.unwrap_or_else(|p| Out::new("internal_error", format!("internal checker panic: {}", panic_text(p.as_ref()))));
+        o.id = id;
+        o.suite = Some(half);
+        return o;
+    }
     let half = explicit_half.unwrap_or_else(|| detect_half(&e));
-    let id = e.get("id").map(|i| i.str().to_string()).filter(|s| !s.is_empty());
     let judged = catch_unwind(AssertUnwindSafe(|| {
         with_spec(SpecMode::V02, || match half {
             SuiteHalf::Wildberger => judge_algebra(&e),

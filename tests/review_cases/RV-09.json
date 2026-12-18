@@ -1,0 +1,65 @@
+{
+  "id": "RV-09",
+  "area": "review",
+  "kind": "exact",
+  "title": "Reject competing entry.check and check fields, or judge the outer false claim",
+  "source": [
+    {
+      "ref": "REVIEW",
+      "where": "checker/mod.rs 244–262,451–466 and v0.3 schema 825–850"
+    }
+  ],
+  "verification": "UNVERIFIED",
+  "statement": "Reject competing entry.check and check fields, or judge the outer false claim",
+  "features": [
+    "review"
+  ],
+  "check": {
+    "method": "symmetry",
+    "space": {
+      "preset": "euclidean_2d"
+    },
+    "site": 0,
+    "kind": "lattice",
+    "generators": [
+      [
+        [
+          "1@1",
+          0
+        ],
+        [
+          0,
+          "1@1"
+        ]
+      ]
+    ],
+    "expect": {
+      "group_order": 2
+    }
+  },
+  "entry": {
+    "check": {
+      "method": "symmetry",
+      "space": {
+        "preset": "euclidean_2d"
+      },
+      "site": 0,
+      "kind": "lattice",
+      "generators": [
+        [
+          [
+            "1@1",
+            0
+          ],
+          [
+            0,
+            "1@1"
+          ]
+        ]
+      ],
+      "expect": {
+        "group_order": 1
+      }
+    }
+  }
+}

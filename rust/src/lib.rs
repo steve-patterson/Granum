@@ -1,4 +1,4 @@
-//! # granum_kernel — finite, exact kernel for Granum (explicit-grain mathematics) (v0.3.1)
+//! # granum_kernel — finite, exact kernel for Granum (explicit-grain mathematics) (v0.3.2)
 //!
 //! Reference implementation of the runtime checks of `KERNEL_SPEC_v0.3.md`.
 //!

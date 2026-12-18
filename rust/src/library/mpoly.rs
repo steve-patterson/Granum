@@ -424,13 +424,13 @@ pub fn nz_derive<F: ExactField>(e: &Poly<F>, dom: NzDomain, hyps: &[Poly<F>], ce
     // (or we stop): at most `terms·degree` passes; bounded by a fuel counter.
     let mut fuel: u32 = 4096;
     loop {
-        if cur.as_constant().is_some_and(&const_unit) {
+        if cur.as_constant().is_some_and(const_unit) {
             return Ok(());
         }
         // rule 2: cur is a unit-constant multiple of a known nonzero value
         for h in &known {
             if let Some(q) = cur.exact_div(h)? {
-                if q.as_constant().is_some_and(&const_unit) {
+                if q.as_constant().is_some_and(const_unit) {
                     return Ok(());
                 }
             }

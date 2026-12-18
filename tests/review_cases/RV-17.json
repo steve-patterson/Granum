@@ -1,0 +1,49 @@
+{
+  "id": "RV-17",
+  "area": "review",
+  "kind": "process",
+  "title": "Sequential growth must refuse delta two under the schema commentary",
+  "source": [
+    {
+      "ref": "REVIEW",
+      "where": "checker/causal.rs 1236–1249,1307–1381 and causal.schema.json growth"
+    }
+  ],
+  "verification": "UNVERIFIED",
+  "statement": "Sequential growth must refuse delta two under the schema commentary",
+  "features": [
+    "review"
+  ],
+  "check": {
+    "method": "process",
+    "model": "sequential-growth",
+    "state": [
+      "C",
+      "ea",
+      "eb"
+    ],
+    "input": "stem",
+    "init": {
+      "k": 0
+    },
+    "step": {
+      "rule": "grow_stem"
+    },
+    "growth": {
+      "delta": 2,
+      "cap": 3
+    },
+    "run": {
+      "steps": 1,
+      "inputs": [
+        []
+      ],
+      "expect": {
+        "n": 1,
+        "outputs": [
+          "Out"
+        ]
+      }
+    }
+  }
+}

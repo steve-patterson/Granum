@@ -1,0 +1,42 @@
+{
+  "id": "RV-30",
+  "area": "review",
+  "kind": "inequality",
+  "title": "An explicitly conditional nonnegativity claim is valid",
+  "source": [
+    {
+      "ref": "REVIEW",
+      "where": "checker/algebra.rs 1192–1230 and library/mpoly.rs sos_check"
+    }
+  ],
+  "verification": "UNVERIFIED",
+  "statement": "An explicitly conditional nonnegativity claim is valid",
+  "features": [
+    "review"
+  ],
+  "check": {
+    "method": "sos",
+    "vars": [
+      "x"
+    ],
+    "claims_nonneg": [
+      "x"
+    ],
+    "certificate": {
+      "constraints": [
+        {
+          "g": "x",
+          "squares": [
+            {
+              "c": 1,
+              "s": "1"
+            }
+          ]
+        }
+      ]
+    },
+    "assumptions_nonneg": [
+      "x"
+    ]
+  }
+}

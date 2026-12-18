@@ -1,0 +1,68 @@
+{
+  "id": "RV-38",
+  "area": "review",
+  "kind": "exact",
+  "title": "Distinct directed maps can compose to a nonidentity loop",
+  "source": [
+    {
+      "ref": "REVIEW",
+      "where": "library/symmetry.rs 827–956"
+    }
+  ],
+  "verification": "UNVERIFIED",
+  "statement": "Distinct directed maps can compose to a nonidentity loop",
+  "features": [
+    "review"
+  ],
+  "check": {
+    "method": "transport",
+    "space": {
+      "preset": "euclidean_2d",
+      "grain": "px",
+      "sites": 2
+    },
+    "edges": [
+      {
+        "from": 0,
+        "to": 1,
+        "map": [
+          [
+            "1@1",
+            0
+          ],
+          [
+            0,
+            "1@1"
+          ]
+        ]
+      },
+      {
+        "from": 1,
+        "to": 0,
+        "map": [
+          [
+            0,
+            "-1@1"
+          ],
+          [
+            "1@1",
+            0
+          ]
+        ]
+      }
+    ],
+    "expect": {
+      "flat_loop": false,
+      "holonomy": [
+        [
+          0,
+          "-1@1"
+        ],
+        [
+          "1@1",
+          0
+        ]
+      ]
+    }
+  }
+}

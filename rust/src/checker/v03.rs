@@ -664,6 +664,31 @@ fn m_abstraction(c: &J) -> R<bool> {
             let p = need_pi()?;
             let k = p.codomain();
             let nq = NondetQuotient::from_projection(&mc, &p)?;
+            // Always validate supplied `observable` and `active` even when `expect.intervals` is absent (RV-35).
+            let parsed_obs: Option<Vec<Rat>> = match t.get("observable") {
+                Some(obs_j) => {
+                    let obs: Vec<Rat> = arr(obs_j, "observable")?.iter().map(rat).collect::<R<_>>()?;
+                    if obs.len() != mc.num_states() {
+                        return Err(Fail::Kernel(KernelError::new(
+                            ErrorCode::WidthMismatch,
+                            format!("observable length {} != state count {}", obs.len(), mc.num_states()),
+                        )));
+                    }
+                    Some(obs)
+                }
+                None => None,
+            };
+            let parsed_active: Option<Vec<Set>> = match t.get("active") {
+                Some(a) => {
+                    let rows = usize_table(a, "active")?;
+                    let mut sets = Vec::with_capacity(rows.len());
+                    for row in &rows {
+                        sets.push(Set::from_members(k, row)?);
+                    }
+                    Some(sets)
+                }
+                None => None,
+            };
             if let Some(tr) = ex.and_then(|e| e.get("transitions")) {
                 let want: Vec<Vec<Vec<usize>>> =
                     arr(tr, "expect.transitions")?.iter().map(|r| usize_table(r, "transitions")).collect::<R<_>>()?;
@@ -687,21 +712,19 @@ fn m_abstraction(c: &J) -> R<bool> {
                 }
             }
             if let Some(ivs) = ex.and_then(|e| e.get("intervals")) {
-                let Some(obs_j) = t.get("observable") else {
+                let Some(obs) = parsed_obs else {
                     return fmt_err("nondet_quotient: expect.intervals requires 'observable'");
                 };
-                let obs: Vec<Rat> = arr(obs_j, "observable")?.iter().map(rat).collect::<R<_>>()?;
-                let active_list: Vec<Vec<usize>> = match t.get("active") {
-                    Some(a) => usize_table(a, "active")?,
-                    None => (0..k).map(|c| vec![c]).collect(),
+                let active_sets: Vec<Set> = match parsed_active {
+                    Some(sets) => sets,
+                    None => (0..k).map(|c| Set::from_members(k, &[c])).collect::<Result<_, _>>()?,
                 };
                 let ivs_arr = arr(ivs, "expect.intervals")?;
-                if active_list.len() != ivs_arr.len() {
+                if active_sets.len() != ivs_arr.len() {
                     return mism("intervals count differs from active-set count");
                 }
-                for (row, want) in active_list.iter().zip(ivs_arr) {
-                    let active = Set::from_members(k, row)?;
-                    let est = nq.observable_interval(&active, &obs)?;
+                for (active, want) in active_sets.iter().zip(ivs_arr) {
+                    let est = nq.observable_interval(active, &obs)?;
                     let Bound::Interval { lo, hi } = est.bound() else {
                         return mism("observable_interval did not return an interval bound");
                     };

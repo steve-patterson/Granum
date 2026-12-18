@@ -1,0 +1,29 @@
+{
+  "id": "EX-03",
+  "kind": "exact",
+  "check": {
+    "method": "symmetry",
+    "space": {
+      "preset": "euclidean_2d",
+      "grain": "px",
+      "stencil": "axial"
+    },
+    "site": 0,
+    "kind": "lattice",
+    "generators": [
+      [
+        [
+          "-1@1",
+          0
+        ],
+        [
+          0,
+          "-1@1"
+        ]
+      ]
+    ],
+    "expect": {
+      "group_order": 2
+    }
+  }
+}
