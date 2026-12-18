@@ -154,7 +154,8 @@ impl Report {
             Report::Rescale { holds, witness, evidence } => {
                 let w = fmt_changed_answer(witness.as_ref());
                 format!(
-                    "{{\"method\":\"rescale\",\"holds\":{holds},\"witness\":{w},\"quotients\":{},\"remainders\":{},\"residual_range\":[{},{}],\"max_abs_index\":{}}}",
+                    "{{\"method\":\"rescale\",\"holds\":{holds},\"witness\":{w},\"output_grain\":{},\"quotients\":{},\"remainders\":{},\"residual_range\":[{},{}],\"max_abs_index\":{}}}",
+                    super::json::json_string(&evidence.output_grain.to_ascii()),
                     fmt_i128_vec(&evidence.quotients),
                     fmt_i128_vec(&evidence.remainders),
                     evidence.residual_range[0],
@@ -368,20 +369,28 @@ fn parse_pred(j: &J) -> Result<CountPred, CheckErr> {
             }
             Ok(CountPred::Even)
         }
-        "gt" => {
+        "gt" | "ge" | "lt" | "le" | "eq" => {
             exact_keys(j, &["op", "value"], "test")?;
             let val = req_i64(req(j, "value", "test")?, "test.value")?;
-            Ok(CountPred::Gt(val))
+            Ok(match op {
+                "gt" => CountPred::Gt(val),
+                "ge" => CountPred::Ge(val),
+                "lt" => CountPred::Lt(val),
+                "le" => CountPred::Le(val),
+                _ => CountPred::Eq(val),
+            })
         }
-        other => fmt_err(format!("unsupported test.op '{other}' (expected 'even' or 'gt')")),
+        other => fmt_err(format!(
+            "unsupported test.op '{other}' (expected 'even', 'gt', 'ge', 'lt', 'le', or 'eq')"
+        )),
     }
 }
 
-fn parse_grain_unit(j: &J) -> Result<Grain, CheckErr> {
+fn parse_grain(j: &J) -> Result<Grain, CheckErr> {
     let Some(s) = j.as_str() else {
         return fmt_err("grain must be a string");
     };
-    Grain::unit(s).map_err(|e| CheckErr::Format(FormatError::new(format!("invalid grain unit '{s}': {e}"))))
+    Grain::parse(s).map_err(|e| CheckErr::Format(FormatError::new(format!("invalid grain '{s}': {e}"))))
 }
 
 fn parse_samples(j: &J) -> Result<Vec<i64>, CheckErr> {
@@ -521,7 +530,7 @@ pub fn check(c: &J) -> Result<Report, CheckErr> {
         }
         "truncate" => {
             exact_keys(c, &["method", "grain", "coeff", "below", "samples", "test"], "truncate")?;
-            let grain = parse_grain_unit(req(c, "grain", "truncate")?)?;
+            let grain = parse_grain(req(c, "grain", "truncate")?)?;
             let coeff_arr = req_arr(req(c, "coeff", "truncate")?, "coeff")?;
             let samples = parse_samples(req(c, "samples", "truncate")?)?;
             preservation::check_numeric_budget(coeff_arr.len(), samples.len())
@@ -545,7 +554,7 @@ pub fn check(c: &J) -> Result<Report, CheckErr> {
         }
         "rescale" => {
             exact_keys(c, &["method", "grain", "divisor", "bits", "samples", "test"], "rescale")?;
-            let grain = parse_grain_unit(req(c, "grain", "rescale")?)?;
+            let grain = parse_grain(req(c, "grain", "rescale")?)?;
             let divisor = req(c, "divisor", "rescale")?
                 .as_u64()
                 .ok_or_else(|| CheckErr::Format(FormatError::new("divisor must be a positive u64 integer")))?;

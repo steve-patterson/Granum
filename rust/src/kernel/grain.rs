@@ -342,6 +342,29 @@ impl Grain {
         }
         Ok(acc)
     }
+
+    /// Format as a canonical ASCII expression that round-trips through [`Grain::parse`]
+    /// (e.g. `"1"`, `"px"`, `"2*px"`, `"px/2"`, `"3*px/2"`).
+    pub fn to_ascii(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        for (u, e) in &self.units {
+            parts.push(if *e == 1 { u.clone() } else { format!("{u}^{e}") });
+        }
+        if parts.is_empty() {
+            return match (self.scale_num, self.scale_den) {
+                (1, 1) => "1".to_string(),
+                (n, 1) => format!("{n}"),
+                (n, d) => format!("{n}/{d}"),
+            };
+        }
+        let body = parts.join("*");
+        match (self.scale_num, self.scale_den) {
+            (1, 1) => body,
+            (n, 1) => format!("{n}*{body}"),
+            (1, d) => format!("{body}/{d}"),
+            (n, d) => format!("{n}*{body}/{d}"),
+        }
+    }
 }
 
 fn pow_u64(mut base: u64, mut exp: u32) -> KResult<u64> {

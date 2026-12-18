@@ -164,8 +164,14 @@ fn judge_inner(root: &J) -> (Out, Option<Report>) {
             match preservation::check(check_obj) {
                 Ok(rep) => {
                     let holds = rep.holds();
+                    let pass_msg = match rep {
+                        Report::Truncate { .. } | Report::Rescale { .. } => {
+                            "preservation claim verified on the declared finite samples"
+                        }
+                        _ => "preservation claim verified exactly by the kernel",
+                    };
                     let mut o = if holds {
-                        Out::new("pass", "preservation claim verified exactly by the kernel")
+                        Out::new("pass", pass_msg)
                     } else {
                         Out::new("reject", "preservation claim refuted with canonical witness")
                     };

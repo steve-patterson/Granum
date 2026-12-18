@@ -1,6 +1,6 @@
 # NOT_ENFORCED: Compile-Time vs. Runtime Enforcement Audit (`v0.5.0`)
 
-Pinned to **`docs/SPEC.md`** and **`schemas/granum.schema.json`** (sha256 `909ed139b03c216e3e07927f9b5a2afe929166d4a87a28779aaec806934f8e4a`).
+Pinned to **`docs/SPEC.md`** and **`schemas/granum.schema.json`** (sha256 `4c722c486dd9934341d40d4d1b1571504c6fa2e8113800546e4bf6b33d8833f1`).
 
 For each invariant required by Granum, this document records how `granum_kernel` enforces it:
 

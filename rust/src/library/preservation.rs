@@ -142,6 +142,14 @@ pub enum CountPred {
     Even,
     /// True iff `x > value`.
     Gt(i64),
+    /// True iff `x >= value`.
+    Ge(i64),
+    /// True iff `x < value`.
+    Lt(i64),
+    /// True iff `x <= value`.
+    Le(i64),
+    /// True iff `x == value`.
+    Eq(i64),
 }
 
 impl CountPred {
@@ -149,6 +157,10 @@ impl CountPred {
         match *self {
             CountPred::Even => Ok(x.div_rem_euclid(BigInt::from_i128(2))?.1.is_zero()),
             CountPred::Gt(t) => Ok(x > BigInt::from_i128(i128::from(t))),
+            CountPred::Ge(t) => Ok(x >= BigInt::from_i128(i128::from(t))),
+            CountPred::Lt(t) => Ok(x < BigInt::from_i128(i128::from(t))),
+            CountPred::Le(t) => Ok(x <= BigInt::from_i128(i128::from(t))),
+            CountPred::Eq(t) => Ok(x == BigInt::from_i128(i128::from(t))),
         }
     }
 }
@@ -180,6 +192,8 @@ pub struct TruncateEvidence {
 /// Exact Euclidean division and pointwise evidence from [`rescale`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RescaleEvidence {
+    /// Coarsened output grain of the quotients (`input_grain * divisor`).
+    pub output_grain: Grain,
     /// Narrowed Euclidean quotients `q_i` (`x_i = divisor * q_i + r_i`, `0 <= r_i < divisor`).
     pub quotients: Vec<i128>,
     /// Euclidean remainders `r_i` in the original grain.
@@ -757,12 +771,16 @@ pub fn rescale(
     let mut max_res: Option<BigInt> = None;
     let mut max_abs: Option<(BigInt, usize)> = None;
     let mut first_change: Option<ChangedAnswer> = None;
+    let mut output_grain: Option<Grain> = None;
 
     // Validate narrowing on EVERY sample before issuing a decision.
     for (idx, &x) in samples.iter().enumerate() {
         let z = Z::new(i128::from(x), 65, grain.clone())?;
         let (q, r) = z.divmod(divisor)?;
         let q_fit = q.narrow(bits)?;
+        if output_grain.is_none() {
+            output_grain = Some(q_fit.grain().clone());
+        }
         let q_val = q_fit.value();
         let r_val = r.value();
         quotients.push(q_val);
@@ -803,6 +821,10 @@ pub fn rescale(
     }
 
     let evidence = RescaleEvidence {
+        output_grain: match output_grain {
+            Some(g) => g,
+            None => grain.times(divisor)?,
+        },
         quotients,
         remainders,
         residual_range: [min_res.unwrap_or(BigInt::ZERO), max_res.unwrap_or(BigInt::ZERO)],

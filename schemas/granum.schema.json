@@ -82,7 +82,7 @@
           "additionalProperties": false,
           "required": ["op", "value"],
           "properties": {
-            "op": { "const": "gt" },
+            "op": { "enum": ["gt", "ge", "lt", "le", "eq"] },
             "value": { "$ref": "#/$defs/i64" }
           }
         }
@@ -279,7 +279,7 @@
       "required": ["method", "grain", "coeff", "below", "samples", "test"],
       "properties": {
         "method": { "const": "truncate" },
-        "grain": { "$ref": "#/$defs/grain_unit" },
+        "grain": { "$ref": "#/$defs/grain" },
         "coeff": { "type": "array", "items": { "$ref": "#/$defs/i64" } },
         "below": { "$ref": "#/$defs/u32" },
         "samples": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/i64" } },
@@ -292,9 +292,14 @@
       "required": ["method", "grain", "divisor", "bits", "samples", "test"],
       "properties": {
         "method": { "const": "rescale" },
-        "grain": { "$ref": "#/$defs/grain_unit" },
+        "grain": { "$ref": "#/$defs/grain" },
         "divisor": { "type": "integer", "minimum": 1 },
-        "bits": { "type": "integer", "minimum": 1, "maximum": 128 },
+        "bits": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128,
+          "description": "Symmetric signed Z[bits] width: |q| <= 2^(bits-1) - 1 (e.g. bits=8 allows -127..=+127)."
+        },
         "samples": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/i64" } },
         "test": { "$ref": "#/$defs/count_test" }
       }

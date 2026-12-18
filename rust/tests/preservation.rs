@@ -366,3 +366,48 @@ fn granum_check_cli_end_to_end() {
     assert_eq!(code2, 2);
     assert_eq!(parse_json_strict(stdout2.trim()).unwrap().get("verdict").unwrap().as_str(), Some("format_error"));
 }
+
+#[test]
+fn rescale_output_grain_chaining_predicates_and_symmetric_z_bounds() {
+    // Stage 1: px/2 with divisor 2 -> output_grain "px" (round-trips through Grain::parse).
+    let s1 = judge_claim_text(
+        r#"{"id":"RC-1","spec":"0.5","check":{"method":"rescale","grain":"px/2","divisor":2,"bits":8,"samples":[-10,0,10],"test":{"op":"ge","value":0}}}"#,
+    );
+    assert_eq!(s1.verdict, "pass");
+    let rep1 = parse_json_strict(s1.report_json.as_deref().unwrap()).unwrap();
+    let out_g1 = rep1.get("output_grain").and_then(|v| v.as_str()).unwrap();
+    assert_eq!(out_g1, "px");
+
+    // Stage 2: feed stage 1's output_grain directly into a second rescale stage -> "4*px".
+    let s2_req = format!(
+        r#"{{"id":"RC-2","spec":"0.5","check":{{"method":"rescale","grain":"{out_g1}","divisor":4,"bits":8,"samples":[-5,0,5],"test":{{"op":"lt","value":0}}}}}}"#
+    );
+    let s2 = judge_claim_text(&s2_req);
+    assert_eq!(s2.verdict, "pass");
+    let rep2 = parse_json_strict(s2.report_json.as_deref().unwrap()).unwrap();
+    assert_eq!(rep2.get("output_grain").and_then(|v| v.as_str()), Some("4*px"));
+
+    // Dimensionless grain "1" with divisor 2 -> output_grain "2", plus le/eq predicates.
+    let s3 = judge_claim_text(
+        r#"{"id":"RC-3","spec":"0.5","check":{"method":"rescale","grain":"1","divisor":2,"bits":8,"samples":[0,2,4],"test":{"op":"le","value":2}}}"#,
+    );
+    assert_eq!(s3.verdict, "pass");
+    let rep3 = parse_json_strict(s3.report_json.as_deref().unwrap()).unwrap();
+    assert_eq!(rep3.get("output_grain").and_then(|v| v.as_str()), Some("2"));
+
+    let s4 = judge_claim_text(
+        r#"{"id":"RC-4","spec":"0.5","check":{"method":"truncate","grain":"px/2","coeff":[0,2,1],"below":2,"samples":[0,1],"test":{"op":"eq","value":0}}}"#,
+    );
+    assert_eq!(s4.verdict, "pass");
+
+    // Symmetric Z[8] bounds: |q| <= 127 (so -127 passes, -128 overflows).
+    let ok127 = judge_claim_text(
+        r#"{"id":"RC-5","spec":"0.5","check":{"method":"rescale","grain":"px","divisor":1,"bits":8,"samples":[-127,127],"test":{"op":"ge","value":0}}}"#,
+    );
+    assert_eq!(ok127.verdict, "pass");
+    let ov128 = judge_claim_text(
+        r#"{"id":"RC-6","spec":"0.5","check":{"method":"rescale","grain":"px","divisor":1,"bits":8,"samples":[-128],"test":{"op":"ge","value":0}}}"#,
+    );
+    assert_eq!(ov128.verdict, "reject");
+    assert_eq!(ov128.tag.as_deref(), Some("Overflow"));
+}

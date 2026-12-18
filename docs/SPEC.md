@@ -77,18 +77,21 @@ Given a reflexive partial order `order` (`Order[n]`, verified via `POCert`) and 
 - **Canonical witness on refutation:** `ClosureOnly { labels, fine_edges }` — a shortest (and lexicographically smallest label sequence among shortest) coarse path `[c_0, ..., c_m]` (`m >= 2`) whose endpoints `(c_0, c_m)` have no direct fine witness, paired with the lexicographically smallest fine witness edge `[x_j, y_j]` for each adjacent hop `(c_j, c_{j+1})`.
 
 ### 3.5 `truncate` (`spec: "0.5"`)
-Given a declared `grain`, an integer polynomial `coeff = [a_0, ..., a_d]`, a degree cutoff `below`, exact integer `samples`, and a count predicate `test` (`even`, `gt`, `ge`, `lt`, `le`, `eq`, `mod_eq`):
+Given a declared `grain` (any valid `Grain::parse` expression such as `"cell"`, `"px/2"`, or `"1"`), an integer polynomial `coeff = [a_0, ..., a_d]`, a degree cutoff `below`, a finite list of exact integer `samples`, and a count predicate `test` (`even`, `gt`, `ge`, `lt`, `le`, `eq`):
 
 - Splits `P(x)` into `kept` (degrees `< below`) and `remainder` (degrees `>= below`), evaluates `P(x)` and `kept(x)` exactly via `BigInt` Horner evaluation, and compares `test(P(x))` vs. `test(kept(x))` at every sample.
+- **Scope:** Certifies preservation over the **declared finite `samples` list** (not universally across all integers).
 - **Evidence:** `kept`, `remainder` (trimmed of trailing zeros), `residual_range: [min_r, max_r]`, and `max_abs_index` (first sample index maximizing `|P(x) - kept(x)|`).
 - **Canonical witness on refutation:** `ChangedAnswer { index, original, simplified }` — smallest sample index where the predicate answer flips.
 
 ### 3.6 `rescale` (`spec: "0.5"`)
-Given a declared `grain`, a positive integer `divisor >= 1`, bit width `bits`, exact integer `samples` (checked to fit signed `Z[bits]@grain`), and a count predicate `test`:
+Given a declared `grain` (any valid `Grain::parse` expression), a positive integer `divisor >= 1`, symmetric bit width `bits` (`1..=128`), a finite list of exact integer `samples`, and a count predicate `test` (`even`, `gt`, `ge`, `lt`, `le`, `eq`):
 
-- Applies exact Euclidean `divmod` (`s = q * divisor + r` with `0 <= r < divisor`) via kernel `Z::divmod`, comparing `test(s)` on the fine count vs. `test(q)` on the rescaled coarse count.
-- **Evidence:** `quotients`, `remainders`, `residual_range: [min_r, max_r]`, and `max_abs_index`.
-- **Canonical witness on refutation:** `ChangedAnswer { index, original, simplified }` — smallest sample index where `test(s) != test(q)`.
+- Applies exact Euclidean `divmod` (`x = divisor * q + r` with `0 <= r < divisor`, coarsening the grain to `output_grain = grain * divisor`) via kernel `Z::divmod`, checks that every quotient `q` fits in **symmetric signed `Z[bits]`** (`|q| <= 2^(bits-1) - 1`, so e.g. `bits = 8` allows `-127..=+127` and `-128` overflows; `bits = 2` allows `{-1, 0, +1}`; `bits = 1` allows `{0}`), and compares `test(x)` against `test(divisor * q)` on every sample.
+- **Scope:** Certifies preservation over the **declared finite `samples` list** (not universally across all integers). Overflow on *any* sample returns `Err(Overflow)` without a partial report.
+- **Evidence:** `output_grain` (canonical ASCII grain expression round-tripping through `Grain::parse` for stage chaining), `quotients`, `remainders`, `residual_range: [min_r, max_r]`, and `max_abs_index`.
+- **Canonical witness on refutation:** `ChangedAnswer { index, original, simplified }` — smallest sample index where `test(x) != test(divisor * q)`.
+- **Planned (`v0.5.1+`):** Optional symmetric rounding modes (toward zero / nearest-even alongside Euclidean floor) and multi-stage chained narrowing with cumulative `Est` drift bounds for integer-native DSP and AI datapaths.
 
 ---
 

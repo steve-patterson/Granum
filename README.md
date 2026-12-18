@@ -37,8 +37,8 @@ Granum provides a Rust verification library (`granum_kernel`) and a strict singl
 | **`endpoints`** | Does composing 1-step coarse transitions over `inputs` match the exact fine reachability endpoints? | Lexicographically smallest `spurious_path` of coarse labels with exact shrinking fine `survivors` ending in `[]`. |
 | **`commutes`** | Does a state bijection `permutation` commute with the transition dynamics `step`? | Lexicographically smallest `(state, input)` where `perm(step(s, i)) ≠ step(perm(s), i)`. |
 | **`direct_support`** | Is an acyclic coarsened partial order backed by direct fine edges, or did transitive closure invent new links? | Shortest/lexicographically smallest `closure_only` coarse path with witnessing fine edges for each hop (or `CertificateInvalid[coarsen-order]` if cyclic). |
-| **`truncate`** | Does dropping high-degree polynomial terms (`>= below`) preserve a count predicate (`even`, `gt`, `ge`, `lt`, `le`, `eq`, `mod_eq`) across `samples`? | First sample `index` where the predicate flips, plus exact `kept`, `remainder`, `residual_range`, and `max_abs_index`. |
-| **`rescale`** | Does coarsening integer counts by Euclidean `divmod` (`divisor`, width `bits`) preserve a count predicate across `samples`? | First sample `index` where the predicate flips, plus exact `quotients`, `remainders`, `residual_range`, and `max_abs_index`. |
+| **`truncate`** | Does dropping high-degree polynomial terms (`>= below`) preserve a count predicate (`even`, `gt`, `ge`, `lt`, `le`, `eq`) on the declared finite `samples` list? | First sample `index` where the predicate flips, plus exact `kept`, `remainder`, `residual_range`, and `max_abs_index`. |
+| **`rescale`** | Does coarsening integer counts by Euclidean `divmod` (`divisor`, symmetric signed `Z[bits]`: `\|q\| <= 2^(bits-1) - 1`) preserve a count predicate on the declared finite `samples` list? | First sample `index` where the predicate flips, plus exact `output_grain`, `quotients`, `remainders`, `residual_range`, and `max_abs_index`. |
 | **`symmetry`** | Do matrix generators preserve a site's grain-typed form (and optional stencil / group order) over a toggleable space preset or custom `Space`? | Typed kernel error (`CertificateInvalid[sym-form]`, `CertificateInvalid[sym-stencil]`, `GrainMismatch`, ...). |
 | **`transport`** | Are cross-site maps form-preserving, and is a closed transport loop flat or curved (non-trivial discrete holonomy)? | Typed kernel error (`CertificateInvalid[sym-transport]`, `UndeclaredSymmetry`, `GrainMismatch`, ...) or exact holonomy mismatch. |
 | **`abstraction`** | Does a finite projection form a deterministic `CongruenceCert`, worst-case `NondetQuotient` `Est[Rat]` interval, weak/strong `CoarsenCert`, injective `decimate`, or `LossyLedger`? | Typed kernel error (`CertificateInvalid[congruence]`, `CertificateInvalid[coarsen-order]`, `UndeclaredAbstraction`, ...). |
@@ -106,17 +106,18 @@ Rust is the fast, memory-safe host executing Granum's verifier today. Every comp
 
 ### Trusted Computing Base (`v0.5.0`)
 
-We measure the full end-to-end TCB of `granum_check`:
+We measure the full crate TCB of `granum_check`:
 
-- **Core kernel primitives (`rust/src/kernel/`):** `4,883` lines (including the zero-dependency 1024-bit `BigInt` module)
-- **Exact math, preservation & certificate library (`rust/src/library/`):** `6,621` lines (`preservation`, `symmetry`, `abstraction`, `Rat`, `mpoly`, `chromo`, `orders`, `estcmp`, `estreg`, `growth`, `zmod`, `primes`)
-- **Single strict JSON checker & CLI (`rust/src/checker/`, `format.rs`, `lib.rs`, `granum_check.rs`):** `2,834` lines
-- **Total end-to-end `granum_check` TCB:** **`14,338` lines** of zero-dependency, `#![forbid(unsafe_code)]`, float-free Rust.
+- **Core kernel primitives (`rust/src/kernel/`):** `4,906` lines (including the zero-dependency 1024-bit `BigInt` module)
+- **Exact math, preservation & certificate library (`rust/src/library/`):** `6,643` lines (`4,563` lines called by `granum_check` + `2,080` lines of Rust-only library modules `mpoly`, `poly`, `growth`, `primes`, `zmod`, `field` kept ready for future surfaces)
+- **Single strict JSON checker & CLI (`rust/src/checker/`, `format.rs`, `lib.rs`, `granum_check.rs`):** `2,849` lines
+- **Total crate TCB:** **`14,398` lines** (`12,318` lines on the active `granum_check` path) of zero-dependency, `#![forbid(unsafe_code)]`, float-free Rust.
 
 ### Next Steps
 
+- **Multi-stage integer datapath narrowing (`v0.5.1+`):** Adding optional symmetric rounding modes (toward zero / nearest-even alongside Euclidean floor) and chained multi-stage narrowing with cumulative `Est` drift bounds for quantized AI and DSP datapaths.
 - **External estimator registries & unified geometry types:** Wiring an external `estreg` registry file, unifying `chromo` onto `Form`/`QtyRat`, and revisiting dimensionless scalar scaling in `Z::mul`.
-- **Surface language & smaller TCB:** Building a dedicated `fold`-only total core language and quantifier-free induction elaborator so domain libraries move above a compact core kernel.
+- **Surface language, profiles & smaller TCB:** Building inspectable workspace profiles and a `fold`-only total core language with quantifier-free induction so domain libraries move above a compact core kernel.
 
 ---
 
