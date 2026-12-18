@@ -76,3 +76,21 @@ $ python3 -c "import json;print(json.dumps([e for e in json.load(open('../tests/
 $ echo $?
 0
 ```
+
+Pass (v0.3 toggleable space preset: `minkowski_1_1` with mixed `tick`/`px` grains and a rational Lorentz boost):
+
+```sh
+$ printf '%s\n' '{"kind":"exact","check":{"method":"symmetry","space":{"preset":"minkowski_1_1","time_grain":"tick","space_grain":"px"},"site":0,"kind":"rational","generators":[[["5/4@1","3/4@tick/px"],["3/4@px/tick","5/4@1"]]],"expect":{"regrain_factor":4}}}' | target/release/granum_check
+{"verdict":"pass","tag":null,"path":null,"reason":"claim verified exactly by the kernel","matches_expected":null,"expected":null,"partial":false,"id":null,"suite":"wildberger","kernel":"granum v0.3.1"}
+$ echo $?
+0
+```
+
+Pass (v0.3 replicated space preset: 2-site `euclidean_2d` loop with non-trivial 90° discrete holonomy):
+
+```sh
+$ printf '%s\n' '{"kind":"exact","check":{"method":"transport","space":{"preset":"euclidean_2d","grain":"px","sites":2},"edges":[{"from":0,"to":1,"map":[["1@1",0],[0,"1@1"]]},{"from":1,"to":0,"map":[[0,"-1@1"],["1@1",0]]}],"expect":{"flat_loop":false,"holonomy":[[0,"-1@1"],["1@1",0]]}}}' | target/release/granum_check
+{"verdict":"pass","tag":null,"path":null,"reason":"claim verified exactly by the kernel","matches_expected":null,"expected":null,"partial":false,"id":null,"suite":"wildberger","kernel":"granum v0.3.1"}
+$ echo $?
+0
+```
