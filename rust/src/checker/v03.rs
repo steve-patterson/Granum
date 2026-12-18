@@ -177,7 +177,21 @@ fn gmatrix(j: &J, rows: &[Grain], cols: &[Grain]) -> R<GrainMatrix> {
     Ok(GrainMatrix::new(rows.to_vec(), cols.to_vec(), entries)?)
 }
 
-fn stencil(j: &J) -> R<Vec<Vec<i128>>> {
+const MAX_PRESET_SITES: usize = 256;
+
+fn stencil(j: &J, dim: usize) -> R<Vec<Vec<i128>>> {
+    if let J::Str(name) = j {
+        return match name.as_str() {
+            "axial" => Ok(presets::axial_stencil(dim)?),
+            "hexagonal" => {
+                if dim != 2 {
+                    return fmt_err(format!("'hexagonal' stencil requires a 2D space, got {dim}D"));
+                }
+                Ok(presets::hexagonal_stencil())
+            }
+            other => fmt_err(format!("unknown stencil preset '{other}' (expected 'axial', 'hexagonal', or vector array)")),
+        };
+    }
     let outer = arr(j, "stencil")?;
     let mut out = Vec::with_capacity(outer.len());
     for v in outer {
@@ -261,15 +275,124 @@ fn site_spec_inner(s: &J, allow_sites_one: bool) -> R<SiteSpec> {
     let axes = grain_list(req(s, "axes", "site")?, "site")?;
     let form = form_spec(req(s, "form", "site")?, &axes)?;
     let st = match s.get("stencil") {
-        Some(t) => Some(stencil(t)?),
+        Some(t) => Some(stencil(t, form.dim())?),
         None => None,
     };
     Ok(SiteSpec::new(form, st)?)
 }
 
+fn parse_site_key(k: &str) -> R<usize> {
+    if k.is_empty() || (k.len() > 1 && k.starts_with('0')) || !k.bytes().all(|b| b.is_ascii_digit()) {
+        return fmt_err(format!("space.overrides key '{k}' must be a canonical non-negative integer"));
+    }
+    k.parse::<usize>()
+        .map_err(|_| Fail::Format(FormatError::new(format!("space.overrides key '{k}' out of range"))))
+}
+
+fn space_preset(s: &J) -> R<Space> {
+    closed(
+        s,
+        &["preset", "grain", "time_grain", "space_grain", "sites", "stencil", "tag", "overrides"],
+        "space",
+    )?;
+    let preset_name = str_req(req(s, "preset", "space")?, "space.preset")?;
+    let tag = match s.get("tag") {
+        Some(t) => {
+            let ts = str_req(t, "space.tag")?;
+            if ts.is_empty() {
+                return fmt_err("space.tag must be non-empty");
+            }
+            Some(ts.to_string())
+        }
+        None => None,
+    };
+    let num_sites = match s.get("sites") {
+        Some(n) => {
+            let k = pos_idx(n, "space.sites")?;
+            if k > MAX_PRESET_SITES {
+                return fmt_err(format!("space.sites {k} exceeds preset limit {MAX_PRESET_SITES}"));
+            }
+            k
+        }
+        None => 1,
+    };
+    let form = match preset_name {
+        "euclidean_2d" | "euclidean_3d" | "red_2d" | "green_2d" | "hexagonal_2d" | "hyperbolic_3d" => {
+            if s.get("time_grain").is_some() || s.get("space_grain").is_some() {
+                return fmt_err(format!(
+                    "space preset '{preset_name}' uses 'grain' (not 'time_grain'/'space_grain')"
+                ));
+            }
+            let g = match s.get("grain") {
+                Some(gj) => parse_grain_fmt(str_req(gj, "space.grain")?, "space.grain")?,
+                None => Grain::one(),
+            };
+            match preset_name {
+                "euclidean_2d" => presets::blue_tagged(g, tag)?,
+                "euclidean_3d" => presets::euclidean_tagged(3, g, tag)?,
+                "red_2d" => presets::red_tagged(g, tag)?,
+                "green_2d" => presets::green_tagged(g, tag)?,
+                "hexagonal_2d" => presets::hexagonal_tagged(g, tag)?,
+                _ => presets::hyperbolic_tagged(g, tag)?,
+            }
+        }
+        "minkowski_1_1" | "minkowski_1_3" => {
+            let spatial_dim = if preset_name == "minkowski_1_1" { 1 } else { 3 };
+            let (has_g, has_tg, has_sg) = (
+                s.get("grain").is_some(),
+                s.get("time_grain").is_some(),
+                s.get("space_grain").is_some(),
+            );
+            if has_g && (has_tg || has_sg) {
+                return fmt_err("minkowski space preset cannot combine 'grain' with 'time_grain'/'space_grain'");
+            }
+            if has_tg != has_sg {
+                return fmt_err("minkowski space preset requires both 'time_grain' and 'space_grain' together");
+            }
+            let (tg, sg) = if has_tg {
+                let t = parse_grain_fmt(
+                    str_req(req(s, "time_grain", "space")?, "space.time_grain")?,
+                    "space.time_grain",
+                )?;
+                let sp = parse_grain_fmt(
+                    str_req(req(s, "space_grain", "space")?, "space.space_grain")?,
+                    "space.space_grain",
+                )?;
+                (t, sp)
+            } else if let Some(gj) = s.get("grain") {
+                let g = parse_grain_fmt(str_req(gj, "space.grain")?, "space.grain")?;
+                (g.clone(), g)
+            } else {
+                (Grain::one(), Grain::one())
+            };
+            presets::minkowski_tagged(spatial_dim, tg, sg, tag)?
+        }
+        other => return fmt_err(format!("unknown space preset '{other}'")),
+    };
+    let st = match s.get("stencil") {
+        Some(t) => Some(stencil(t, form.dim())?),
+        None => None,
+    };
+    let mut sp = Space::uniform(num_sites, form, st)?;
+    if let Some(ov) = s.get("overrides") {
+        let J::Obj(entries) = ov else {
+            return fmt_err("space.overrides must be a JSON object mapping site index to site spec");
+        };
+        for (k, v) in entries {
+            let site_idx = parse_site_key(k)?;
+            let spec = site_spec_inner(v, false)?;
+            sp = sp.with_site(SiteId(site_idx), spec)?;
+        }
+    }
+    Ok(sp)
+}
+
 fn space(s: &J) -> R<Space> {
     if !matches!(s, J::Obj(_)) {
         return fmt_err("space must be a JSON object");
+    }
+    if s.get("preset").is_some() {
+        return space_preset(s);
     }
     if let Some(sites) = s.get("sites").filter(|x| matches!(x, J::Arr(_))) {
         closed(s, &["sites"], "space")?;

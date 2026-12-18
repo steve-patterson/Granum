@@ -496,6 +496,121 @@ impl Space {
         Ok(Space { sites: vec![SiteSpec::new(form, stencil)?] })
     }
 
+    /// Replicate one [`SiteSpec`] identically across `num_sites` (`m >= 1`) sites.
+    pub fn uniform(
+        num_sites: usize,
+        form: Form,
+        stencil: Option<Vec<Vec<i128>>>,
+    ) -> KResult<Space> {
+        if num_sites == 0 {
+            return err(ErrorCode::WidthMismatch, "space must have at least 1 site");
+        }
+        let spec = SiteSpec::new(form, stencil)?;
+        Ok(Space { sites: vec![spec; num_sites] })
+    }
+
+    /// Replicate a homogeneous (1-site) space across `num_sites` identical sites.
+    /// Fails with `WidthMismatch` if `num_sites == 0` or if this space already has
+    /// multiple sites (to avoid silently discarding per-site heterogeneity).
+    pub fn with_sites(self, num_sites: usize) -> KResult<Space> {
+        if num_sites == 0 {
+            return err(ErrorCode::WidthMismatch, "space must have at least 1 site");
+        }
+        if self.sites.len() != 1 {
+            return err(
+                ErrorCode::WidthMismatch,
+                format!("with_sites requires a 1-site space, got {} sites", self.sites.len()),
+            );
+        }
+        let Some(first) = self.sites.into_iter().next() else {
+            return err(ErrorCode::WidthMismatch, "space must have at least 1 site");
+        };
+        Ok(Space { sites: vec![first; num_sites] })
+    }
+
+    /// Toggle or replace the stencil across every site (re-validating dimensions).
+    pub fn with_stencil(self, stencil: Option<Vec<Vec<i128>>>) -> KResult<Space> {
+        let mut sites = Vec::with_capacity(self.sites.len());
+        for s in self.sites {
+            sites.push(SiteSpec::new(s.form, stencil.clone())?);
+        }
+        Ok(Space { sites })
+    }
+
+    /// Override a single site with a custom [`SiteSpec`].
+    pub fn with_site(mut self, site: SiteId, spec: SiteSpec) -> KResult<Space> {
+        let slot = self
+            .sites
+            .get_mut(site.0)
+            .ok_or_else(|| crate::kernel::error::KernelError::new(ErrorCode::WidthMismatch, format!("invalid site {site}")))?;
+        *slot = spec;
+        Ok(self)
+    }
+
+    /// Swap the bilinear form at a single site, preserving and re-validating its stencil.
+    pub fn with_site_form(mut self, site: SiteId, form: Form) -> KResult<Space> {
+        let existing_stencil = self.site(site)?.stencil.clone();
+        let spec = SiteSpec::new(form, existing_stencil)?;
+        let slot = self
+            .sites
+            .get_mut(site.0)
+            .ok_or_else(|| crate::kernel::error::KernelError::new(ErrorCode::WidthMismatch, format!("invalid site {site}")))?;
+        *slot = spec;
+        Ok(self)
+    }
+
+    /// Toggle or replace the stencil at a single site (re-validating dimensions).
+    pub fn with_site_stencil(mut self, site: SiteId, stencil: Option<Vec<Vec<i128>>>) -> KResult<Space> {
+        let existing_form = self.site(site)?.form.clone();
+        let spec = SiteSpec::new(existing_form, stencil)?;
+        let slot = self
+            .sites
+            .get_mut(site.0)
+            .ok_or_else(|| crate::kernel::error::KernelError::new(ErrorCode::WidthMismatch, format!("invalid site {site}")))?;
+        *slot = spec;
+        Ok(self)
+    }
+
+    /// Homogeneous 2D Euclidean (`blue`) space at axis grain `grain`.
+    pub fn euclidean_2d(grain: Grain) -> KResult<Space> {
+        Space::homogeneous(presets::blue(grain)?, None)
+    }
+
+    /// Homogeneous 3D Euclidean space (`diag(1, 1, 1)`) at axis grain `grain`.
+    pub fn euclidean_3d(grain: Grain) -> KResult<Space> {
+        Space::homogeneous(presets::euclidean(3, grain)?, None)
+    }
+
+    /// Homogeneous 2D relativistic (`red`, `diag(1, -1)`) space at axis grain `grain`.
+    pub fn red_2d(grain: Grain) -> KResult<Space> {
+        Space::homogeneous(presets::red(grain)?, None)
+    }
+
+    /// Homogeneous 2D null-basis (`green`, `[[0, 1], [1, 0]]`) space at axis grain `grain`.
+    pub fn green_2d(grain: Grain) -> KResult<Space> {
+        Space::homogeneous(presets::green(grain)?, None)
+    }
+
+    /// Homogeneous 2D hexagonal lattice (`[[2, 1], [1, 2]]`) space at axis grain `grain`.
+    pub fn hexagonal_2d(grain: Grain) -> KResult<Space> {
+        Space::homogeneous(presets::hexagonal(grain)?, None)
+    }
+
+    /// Homogeneous 3D hyperbolic (`diag(1, 1, -1)`) space at axis grain `grain`.
+    pub fn hyperbolic_3d(grain: Grain) -> KResult<Space> {
+        Space::homogeneous(presets::hyperbolic(grain)?, None)
+    }
+
+    /// Homogeneous 1+1D Minkowski spacetime (`diag(1@space^2/time^2, -1@1)`).
+    pub fn minkowski_1_1(time_grain: Grain, space_grain: Grain) -> KResult<Space> {
+        Space::homogeneous(presets::minkowski(1, time_grain, space_grain)?, None)
+    }
+
+    /// Homogeneous 1+3D Minkowski spacetime (`diag(1@space^2/time^2, -1@1, -1@1, -1@1)`).
+    pub fn minkowski_1_3(time_grain: Grain, space_grain: Grain) -> KResult<Space> {
+        Space::homogeneous(presets::minkowski(3, time_grain, space_grain)?, None)
+    }
+
     /// Number of sites `m`.
     pub fn num_sites(&self) -> usize {
         self.sites.len()
@@ -913,6 +1028,211 @@ pub mod presets {
     pub fn hexagonal_tagged(u: Grain, tag: Option<String>) -> KResult<Form> {
         let u2 = u.mul(&u)?;
         Form::new(tag, vec![u.clone(), u], u2, vec![vec![z1(2)?, z1(1)?], vec![z1(1)?, z1(2)?]])
+    }
+
+    /// `dim`-dimensional Euclidean preset `diag(1, ..., 1)` at uniform grain `u` (`dim >= 1`).
+    pub fn euclidean(dim: usize, u: Grain) -> KResult<Form> {
+        euclidean_tagged(dim, u, None)
+    }
+
+    /// `dim`-dimensional Euclidean preset with optional nominal tag (`dim >= 1`).
+    pub fn euclidean_tagged(dim: usize, u: Grain, tag: Option<String>) -> KResult<Form> {
+        if dim == 0 {
+            return err(ErrorCode::WidthMismatch, "euclidean preset dimension must be >= 1");
+        }
+        let u2 = u.mul(&u)?;
+        let axes = vec![u; dim];
+        let mut entries = Vec::with_capacity(dim);
+        for i in 0..dim {
+            let mut row = Vec::with_capacity(dim);
+            for j in 0..dim {
+                row.push(z1(if i == j { 1 } else { 0 })?);
+            }
+            entries.push(row);
+        }
+        Form::new(tag, axes, u2, entries)
+    }
+
+    /// `(1 + spatial_dim)`-dimensional Minkowski spacetime preset on axes
+    /// `[time_grain, space_grain, ..., space_grain]` with target grain `space_grain^2`.
+    /// Time entry `(0, 0)` carries grain `space_grain^2 / time_grain^2`; spatial entries are `-1@1`.
+    pub fn minkowski(spatial_dim: usize, time_grain: Grain, space_grain: Grain) -> KResult<Form> {
+        minkowski_tagged(spatial_dim, time_grain, space_grain, None)
+    }
+
+    /// Minkowski spacetime preset with optional nominal tag (`spatial_dim >= 1`).
+    pub fn minkowski_tagged(
+        spatial_dim: usize,
+        time_grain: Grain,
+        space_grain: Grain,
+        tag: Option<String>,
+    ) -> KResult<Form> {
+        if spatial_dim == 0 {
+            return err(ErrorCode::WidthMismatch, "minkowski preset spatial_dim must be >= 1");
+        }
+        let dim = spatial_dim
+            .checked_add(1)
+            .ok_or_else(|| crate::kernel::error::overflow("minkowski dimension"))?;
+        let s2 = space_grain.mul(&space_grain)?;
+        let t2 = time_grain.mul(&time_grain)?;
+        let c2 = s2.div(&t2)?;
+        let mut axes = Vec::with_capacity(dim);
+        axes.push(time_grain);
+        for _ in 0..spatial_dim {
+            axes.push(space_grain.clone());
+        }
+        let mut entries = Vec::with_capacity(dim);
+        for i in 0..dim {
+            let mut row = Vec::with_capacity(dim);
+            for j in 0..dim {
+                if i == 0 && j == 0 {
+                    row.push(Z::lit_in(1, c2.clone())?);
+                } else if i == j {
+                    row.push(z1(-1)?);
+                } else {
+                    row.push(z1(0)?);
+                }
+            }
+            entries.push(row);
+        }
+        Form::new(tag, axes, s2, entries)
+    }
+
+    /// Standard `2 * dim` nearest-neighbor axial stencil (`±e_i`) for `dim >= 1`.
+    pub fn axial_stencil(dim: usize) -> KResult<Vec<Vec<i128>>> {
+        if dim == 0 {
+            return err(ErrorCode::WidthMismatch, "axial stencil dimension must be >= 1");
+        }
+        let cap = dim
+            .checked_mul(2)
+            .ok_or_else(|| crate::kernel::error::overflow("axial stencil size"))?;
+        let mut out = Vec::with_capacity(cap);
+        for i in 0..dim {
+            let mut pos = vec![0i128; dim];
+            let mut neg = vec![0i128; dim];
+            if let Some(slot) = pos.get_mut(i) {
+                *slot = 1;
+            }
+            if let Some(slot) = neg.get_mut(i) {
+                *slot = -1;
+            }
+            out.push(pos);
+            out.push(neg);
+        }
+        Ok(out)
+    }
+
+    /// Standard 6-neighbor shortest-vector stencil for the 2D hexagonal lattice `[[2, 1], [1, 2]]`.
+    pub fn hexagonal_stencil() -> Vec<Vec<i128>> {
+        vec![
+            vec![1, 0],
+            vec![-1, 0],
+            vec![0, 1],
+            vec![0, -1],
+            vec![1, -1],
+            vec![-1, 1],
+        ]
+    }
+
+    /// Verify the standard 2D `D4` (order 8) square-lattice symmetry (`rot90` + `refl`) at `site`.
+    /// Runs full `SymCert::verify` against the site's actual form and stencil.
+    pub fn d4_lattice_sym(space: &Space, site: SiteId) -> KResult<SymCert> {
+        let axes = space.site(site)?.axis_grains().to_vec();
+        if axes.len() != 2 {
+            return cert_err(
+                CertDetail::SymForm,
+                format!("d4_lattice_sym requires a 2D site, got {}D", axes.len()),
+            );
+        }
+        let g1 = Some(Grain::one());
+        let rot90 = GrainMatrix::new(
+            axes.clone(),
+            axes.clone(),
+            vec![
+                vec![(Rat::ZERO, None), (Rat::from_int(-1), g1.clone())],
+                vec![(Rat::ONE, g1.clone()), (Rat::ZERO, None)],
+            ],
+        )?;
+        let refl = GrainMatrix::new(
+            axes.clone(),
+            axes,
+            vec![
+                vec![(Rat::ONE, g1.clone()), (Rat::ZERO, None)],
+                vec![(Rat::ZERO, None), (Rat::from_int(-1), g1)],
+            ],
+        )?;
+        SymCert::verify(space, site, true, vec![rot90, refl], Some(8))
+    }
+
+    /// Verify the standard 2D `D6` (order 12) hexagonal-lattice symmetry (`rot60` + `refl`) at `site`.
+    /// Runs full `SymCert::verify` against the site's actual form and stencil.
+    pub fn hex_lattice_sym(space: &Space, site: SiteId) -> KResult<SymCert> {
+        let axes = space.site(site)?.axis_grains().to_vec();
+        if axes.len() != 2 {
+            return cert_err(
+                CertDetail::SymForm,
+                format!("hex_lattice_sym requires a 2D site, got {}D", axes.len()),
+            );
+        }
+        let g1 = Some(Grain::one());
+        let rot60 = GrainMatrix::new(
+            axes.clone(),
+            axes.clone(),
+            vec![
+                vec![(Rat::ZERO, None), (Rat::from_int(-1), g1.clone())],
+                vec![(Rat::ONE, g1.clone()), (Rat::ONE, g1.clone())],
+            ],
+        )?;
+        let refl = GrainMatrix::new(
+            axes.clone(),
+            axes,
+            vec![
+                vec![(Rat::ZERO, None), (Rat::ONE, g1.clone())],
+                vec![(Rat::ONE, g1), (Rat::ZERO, None)],
+            ],
+        )?;
+        SymCert::verify(space, site, true, vec![rot60, refl], Some(12))
+    }
+
+    /// Verify flat (identity) transport along a site path `[s0, s1, ..., sk]` (`path.len() >= 2`).
+    /// Runs full `TransportCert::verify`, failing if any step crosses incompatible forms or stencils.
+    pub fn flat_transport(space: &Space, path: &[SiteId]) -> KResult<TransportCert> {
+        if path.len() < 2 {
+            return cert_err(
+                CertDetail::SymTransport,
+                "flat_transport requires a path of at least 2 sites",
+            );
+        }
+        let mut edges = Vec::with_capacity(path.len().saturating_sub(1));
+        for pair in path.windows(2) {
+            let (Some(&from), Some(&to)) = (pair.first(), pair.get(1)) else {
+                return cert_err(CertDetail::SymTransport, "invalid transport path");
+            };
+            let from_axes = space.site(from)?.axis_grains().to_vec();
+            let to_axes = space.site(to)?.axis_grains().to_vec();
+            let dim = from_axes.len();
+            if to_axes.len() != dim {
+                return cert_err(
+                    CertDetail::SymTransport,
+                    format!("flat_transport dimension mismatch between {from} ({dim}D) and {to} ({}D)", to_axes.len()),
+                );
+            }
+            let mut entries = Vec::with_capacity(dim);
+            for i in 0..dim {
+                let mut row = Vec::with_capacity(dim);
+                for j in 0..dim {
+                    if i == j {
+                        row.push((Rat::ONE, Some(Grain::one())));
+                    } else {
+                        row.push((Rat::ZERO, None));
+                    }
+                }
+                entries.push(row);
+            }
+            let map = GrainMatrix::new(to_axes, from_axes, entries)?;
+            edges.push(TransportEdge { from, to, map });
+        }
+        TransportCert::verify(space, edges)
     }
 
     /// Dimensionless spread `1 - dot(u, v)^2 / (dot(u, u) * dot(v, v))` -> [`QtyRat`]

@@ -82,7 +82,14 @@ kinded rationals `QtyRat` (so `s_b + s_r` is `KindMismatch`).
 - `GrainMatrix`: a rational matrix mapping column-axis grains to row-axis grains;
   nonzero entry `(i, j)` carries grain `row_i / col_j`. Determinants are exact.
 - `Space`: a non-empty site table; each site has a `Form` and an optional finite
-  stencil of step vectors.
+  stencil of step vectors. Toggleable space presets (`euclidean_2d`,
+  `euclidean_3d`, `red_2d`, `green_2d`, `hexagonal_2d`, `hyperbolic_3d`,
+  `minkowski_1_1`, `minkowski_1_3`) and composable builders (`Space::uniform`,
+  `with_sites`, `with_stencil`, `with_site`, `with_site_form`,
+  `with_site_stencil`) plus stencil presets (`axial_stencil`,
+  `hexagonal_stencil`) and verified helpers (`d4_lattice_sym`,
+  `hex_lattice_sym`, `flat_transport`) expand into the exact same explicit
+  `Space` and sealed certificates without hiding any assumptions.
 - `SymCert::verify(space, site, lattice_only, generators, expect_group_order)`:
   every generator must be non-singular, preserve the site form
   (`Rᵀ M R = M`, tag `sym-form`), and preserve the stencil if present
@@ -141,10 +148,15 @@ A `reject` wrapper with `expect_error` (and required `expect_detail` when
 `expect_error` is `CertificateInvalid`, plus optional `expect_counterexample`)
 follows the v0.2 CLI contract: `verdict` and `tag` report the kernel's ruling on
 the inner claim, and `matches_expected` is `true` iff it matches the expectation.
-v0.3 claims run under v0.2's strict RFC 8259 JSON parser, `no_floats` check,
-closed `expect` objects, and strict `0`/`1` bit matrices. Unknown fields and
-malformed rationals are `format_error`. Form matrix entries (`form.M`) are
-grained integers.
+`space` accepts homogeneous shorthand (`axes`/`form`), an explicit `sites` array,
+or a named preset object (`{"preset": "euclidean_2d" | "euclidean_3d" | "red_2d"
+| "green_2d" | "hexagonal_2d" | "hyperbolic_3d" | "minkowski_1_1" | "minkowski_1_3",
+"grain"?, "time_grain"?, "space_grain"?, "sites"? (1..=256), "stencil"? ("axial"
+| "hexagonal" | vectors), "tag"?, "overrides"?}`) that deterministically lowers
+to an explicit `Space`. v0.3 claims run under v0.2's strict RFC 8259 JSON parser,
+`no_floats` check, closed `expect` objects, and strict `0`/`1` bit matrices.
+Unknown fields and malformed rationals are `format_error`. Form matrix entries
+(`form.M`) are grained integers.
 
 Constrained-domain `method: "sos"` claims accept an optional `assumptions_nonneg`
 list of expressions (default empty); every constraint `g_j` used in

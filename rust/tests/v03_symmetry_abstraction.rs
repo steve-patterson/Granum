@@ -14,7 +14,7 @@ use granum_kernel::library::symmetry::{
     presets, GrainMatrix, SiteSpec, Space, SymCert, SymKind, TransportCert, TransportEdge,
 };
 use granum_kernel::{
-    BigInt, Bound, ErrorCode, Form, Grain, Kind, Order, Rat, Set, SiteId, Tern, Z,
+    BigInt, Bound, CertDetail, ErrorCode, Form, Grain, Kind, Order, Rat, Set, SiteId, Tern, Z,
 };
 
 fn px() -> Grain {
@@ -399,4 +399,141 @@ fn checker_abstraction_claims() {
     assert_eq!(rej_out.verdict, "reject");
     assert_eq!(rej_out.matches_expected, Some(true));
     assert_eq!(rej_out.tag.as_deref(), Some("CertificateInvalid[congruence]"));
+}
+
+#[test]
+fn rust_composable_space_presets_and_verified_helpers() {
+    // 1. Euclidean 2D + axial stencil + verified D4 lattice symmetry.
+    let sq = Space::euclidean_2d(px()).unwrap().with_stencil(Some(presets::axial_stencil(2).unwrap())).unwrap();
+    let d4 = presets::d4_lattice_sym(&sq, SiteId::HOMOGENEOUS).unwrap();
+    assert_eq!(d4.kind(), &SymKind::Lattice);
+    assert_eq!(d4.group_order(), Some(8));
+
+    // 2. Hexagonal 2D + 6-neighbor stencil + verified D6 lattice symmetry (order 12).
+    let hex = Space::hexagonal_2d(px()).unwrap().with_stencil(Some(presets::hexagonal_stencil())).unwrap();
+    let d6 = presets::hex_lattice_sym(&hex, SiteId::HOMOGENEOUS).unwrap();
+    assert_eq!(d6.kind(), &SymKind::Lattice);
+    assert_eq!(d6.group_order(), Some(12));
+    // D4 fails honestly on a hexagonal form.
+    assert_eq!(
+        presets::d4_lattice_sym(&hex, SiteId::HOMOGENEOUS).unwrap_err().code,
+        ErrorCode::CertificateInvalid(CertDetail::SymForm)
+    );
+
+    // 3. Replicating a preset across sites + flat transport loop + per-site customization.
+    let flat3 = Space::euclidean_2d(px()).unwrap().with_sites(3).unwrap();
+    let ft = presets::flat_transport(&flat3, &[SiteId(0), SiteId(1), SiteId(2), SiteId(0)]).unwrap();
+    assert!(ft.is_flat_loop().unwrap());
+
+    // Customizing site 1 to relativistic red breaks flat transport 0 -> 1 honestly.
+    let mixed = flat3.clone().with_site_form(SiteId(1), presets::red(px()).unwrap()).unwrap();
+    assert_eq!(
+        presets::flat_transport(&mixed, &[SiteId(0), SiteId(1)]).unwrap_err().code,
+        ErrorCode::CertificateInvalid(CertDetail::SymTransport)
+    );
+    // Customizing site 1's stencil breaks stencil-preserving transport 0 -> 1.
+    let st_diff = Space::euclidean_2d(px())
+        .unwrap()
+        .with_sites(2)
+        .unwrap()
+        .with_stencil(Some(presets::axial_stencil(2).unwrap()))
+        .unwrap()
+        .with_site_stencil(SiteId(1), Some(vec![vec![1, 0], vec![-1, 0]]))
+        .unwrap();
+    assert_eq!(
+        presets::flat_transport(&st_diff, &[SiteId(0), SiteId(1)]).unwrap_err().code,
+        ErrorCode::CertificateInvalid(CertDetail::SymStencil)
+    );
+
+    // with_sites refuses 0 or already multi-site spaces.
+    assert_eq!(Space::euclidean_2d(px()).unwrap().with_sites(0).unwrap_err().code, ErrorCode::WidthMismatch);
+    assert_eq!(flat3.with_sites(2).unwrap_err().code, ErrorCode::WidthMismatch);
+
+    // 4. Minkowski 1+1D and 1+3D presets with mixed (tick, px) grains.
+    let m11 = Space::minkowski_1_1(tick(), px()).unwrap();
+    let t_per_px = tick().div(&px()).unwrap();
+    let px_per_t = px().div(&tick()).unwrap();
+    let boost = GrainMatrix::new(
+        vec![tick(), px()],
+        vec![tick(), px()],
+        vec![
+            vec![(Rat::ratio(5, 4).unwrap(), Some(Grain::one())), (Rat::ratio(3, 4).unwrap(), Some(t_per_px))],
+            vec![(Rat::ratio(3, 4).unwrap(), Some(px_per_t)), (Rat::ratio(5, 4).unwrap(), Some(Grain::one()))],
+        ],
+    )
+    .unwrap();
+    let lcert = SymCert::verify(&m11, SiteId::HOMOGENEOUS, false, vec![boost], None).unwrap();
+    assert_eq!(lcert.kind(), &SymKind::Rational { regrain_factor: BigInt::from_i128(4) });
+
+    let m13 = Space::minkowski_1_3(tick(), px()).unwrap();
+    assert_eq!(m13.site(SiteId::HOMOGENEOUS).unwrap().axis_grains(), &[tick(), px(), px(), px()]);
+    let e3 = Space::euclidean_3d(px()).unwrap();
+    assert_eq!(e3.site(SiteId::HOMOGENEOUS).unwrap().form().dim(), 3);
+    let _ = (Space::red_2d(px()).unwrap(), Space::green_2d(px()).unwrap(), Space::hyperbolic_3d(px()).unwrap());
+}
+
+#[test]
+fn checker_toggleable_space_presets_and_overrides() {
+    // 1. Homogeneous euclidean_2d + axial stencil + D4 symmetry.
+    let sq = r#"{"method":"symmetry","space":{"preset":"euclidean_2d","grain":"px","stencil":"axial"},"site":0,"kind":"lattice","generators":[[[0,"-1@1"],["1@1",0]],[["1@1",0],[0,"-1@1"]]],"expect":{"group_order":8}}"#;
+    let (v, _, why) = verdict(sq);
+    assert_eq!(v, "pass", "{why}");
+
+    // 2. Hexagonal 2D + hexagonal stencil + D6 symmetry (order 12).
+    let hex = r#"{"method":"symmetry","space":{"preset":"hexagonal_2d","grain":"px","stencil":"hexagonal"},"site":0,"kind":"lattice","generators":[[[0,"-1@1"],["1@1","1@1"]],[[0,"1@1"],["1@1",0]]],"expect":{"group_order":12}}"#;
+    let (v, _, why) = verdict(hex);
+    assert_eq!(v, "pass", "{why}");
+
+    // 3. Replicated 2-site euclidean_2d preset with curved holonomy loop.
+    let loop_preset = r#"{"method":"transport","space":{"preset":"euclidean_2d","grain":"px","sites":2},"edges":[{"from":0,"to":1,"map":[["1@1",0],[0,"1@1"]]},{"from":1,"to":0,"map":[[0,"-1@1"],["1@1",0]]}],"expect":{"flat_loop":false,"holonomy":[[0,"-1@1"],["1@1",0]]}}"#;
+    let (v, _, why) = verdict(loop_preset);
+    assert_eq!(v, "pass", "{why}");
+
+    // 4. Minkowski 1+1D with mixed time_grain/space_grain + rational Lorentz boost.
+    let m11 = r#"{"method":"symmetry","space":{"preset":"minkowski_1_1","time_grain":"tick","space_grain":"px"},"site":0,"kind":"rational","generators":[[["5/4@1","3/4@tick/px"],["3/4@px/tick","5/4@1"]]],"expect":{"regrain_factor":4}}"#;
+    let (v, _, why) = verdict(m11);
+    assert_eq!(v, "pass", "{why}");
+
+    // 5. Minkowski 1+3D with default dimensionless grain ("1") + spatial (x,y) 90-degree rotation.
+    let m13 = r#"{"method":"symmetry","space":{"preset":"minkowski_1_3"},"site":0,"kind":"lattice","generators":[[["1@1",0,0,0],[0,0,"-1@1",0],[0,"1@1",0,0],[0,0,0,"1@1"]]],"expect":{"group_order":4}}"#;
+    let (v, _, why) = verdict(m13);
+    assert_eq!(v, "pass", "{why}");
+
+    // 6. Euclidean 3D + axial stencil + cyclic axis permutation (order 3).
+    let e3 = r#"{"method":"symmetry","space":{"preset":"euclidean_3d","stencil":"axial"},"site":0,"kind":"lattice","generators":[[[0,0,"1@1"],["1@1",0,0],[0,"1@1",0]]],"expect":{"group_order":3}}"#;
+    let (v, _, why) = verdict(e3);
+    assert_eq!(v, "pass", "{why}");
+
+    // 7. Per-site override: start from 2-site euclidean_2d, override site 1 to red_2d.
+    let ov_space = r#"{"preset":"euclidean_2d","grain":"px","sites":2,"overrides":{"1":{"axes":["px","px"],"form":{"preset":"red","grain":"px"}}}}"#;
+    // Identity transport 0 -> 1 fails with CertificateInvalid[sym-transport].
+    let ov_bad_tr = format!(r#"{{"method":"transport","space":{ov_space},"edges":[{{"from":0,"to":1,"map":[["1@1",0],[0,"1@1"]]}}]}}"#);
+    let (v, tag, _) = verdict(&ov_bad_tr);
+    assert_eq!(v, "reject");
+    assert_eq!(tag.as_deref(), Some("CertificateInvalid[sym-transport]"));
+    // Site 1 accepts red reflection diag(1, -1).
+    let ov_site1_sym = format!(r#"{{"method":"symmetry","space":{ov_space},"site":1,"kind":"lattice","generators":[[["1@1",0],[0,"-1@1"]]]}}"#);
+    assert_eq!(verdict(&ov_site1_sym).0, "pass");
+
+    // 8. Format & bounds guards on preset spaces.
+    for bad_space in [
+        r#"{"preset":"unknown_space"}"#,
+        r#"{"preset":"euclidean_2d","time_grain":"tick","space_grain":"px"}"#,
+        r#"{"preset":"minkowski_1_1","time_grain":"tick"}"#,
+        r#"{"preset":"minkowski_1_1","grain":"px","time_grain":"tick","space_grain":"px"}"#,
+        r#"{"preset":"euclidean_3d","stencil":"hexagonal"}"#,
+        r#"{"preset":"euclidean_2d","sites":257}"#,
+        r#"{"preset":"euclidean_2d","sites":2,"overrides":{"01":{"axes":["1","1"],"form":{"preset":"red","grain":"1"}}}}"#,
+        r#"{"preset":"euclidean_2d","sites":2,"overrides":{"abc":{"axes":["1","1"],"form":{"preset":"red","grain":"1"}}}}"#,
+    ] {
+        let claim = format!(r#"{{"method":"symmetry","space":{bad_space},"site":0,"kind":"lattice","generators":[[["1@1",0],[0,"1@1"]]]}}"#);
+        let (v, _, why) = verdict(&claim);
+        assert_eq!(v, "format_error", "expected format_error for {bad_space}, got {v}: {why}");
+    }
+
+    // Out-of-range override key returns WidthMismatch.
+    let oob = r#"{"method":"symmetry","space":{"preset":"euclidean_2d","sites":2,"overrides":{"5":{"axes":["1","1"],"form":{"preset":"red","grain":"1"}}}},"site":0,"kind":"lattice","generators":[[["1@1",0],[0,"1@1"]]]}"#;
+    let (v, tag, _) = verdict(oob);
+    assert_eq!(v, "reject");
+    assert_eq!(tag.as_deref(), Some("WidthMismatch"));
 }
