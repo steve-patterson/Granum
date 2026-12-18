@@ -1,6 +1,6 @@
 # Granum — verification for discrete, exact, explicit-grain mathematics.
 
-Granum is a deterministic, zero-dependency Rust verification kernel and CLI (`granum_check`) for discrete algebra, rational geometry, finite orders, and bounded processes. It runs entirely on exact integers, reduced rationals, and finite certificates—no floating-point arithmetic, no square roots, and no completed infinities.
+Granum is a deterministic, zero-dependency Rust verification kernel and CLI (`granum_check`) for discrete algebra, rational geometry, finite orders, and bounded processes. It runs entirely on exact integers, reduced rationals, and finite certificates—no real numbers or floating-point arithmetic, no square roots, and no completed infinities.
 
 Granum sits in the space between heavyweight general-purpose proof assistants (Lean, Rocq/Coq, Isabelle) on one side and informal floating-point scientific code on the other.
 
