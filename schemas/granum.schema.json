@@ -1,0 +1,371 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:granum:v0.5:request",
+  "title": "Granum Request Schema (v0.4 / v0.5)",
+  "description": "Single strictly versioned claim format: top-level {id, spec, check} with no legacy envelopes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "spec",
+    "check"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "spec": {
+      "enum": [
+        "0.4",
+        "0.5"
+      ]
+    },
+    "check": {
+      "oneOf": [
+        { "$ref": "#/$defs/claim_determines" },
+        { "$ref": "#/$defs/claim_endpoints" },
+        { "$ref": "#/$defs/claim_commutes" },
+        { "$ref": "#/$defs/claim_direct_support" },
+        { "$ref": "#/$defs/claim_truncate" },
+        { "$ref": "#/$defs/claim_rescale" },
+        { "$ref": "#/$defs/claim_symmetry" },
+        { "$ref": "#/$defs/claim_transport" },
+        { "$ref": "#/$defs/claim_abstraction" }
+      ]
+    }
+  },
+  "$defs": {
+    "u32": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "i64": {
+      "type": "integer",
+      "minimum": -9223372036854775808,
+      "maximum": 9223372036854775807
+    },
+    "step_table": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": { "$ref": "#/$defs/u32" }
+      }
+    },
+    "bit_matrix": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": { "enum": [0, 1] }
+      }
+    },
+    "count_test": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op"],
+          "properties": {
+            "op": { "const": "even" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "value"],
+          "properties": {
+            "op": { "const": "gt" },
+            "value": { "$ref": "#/$defs/i64" }
+          }
+        }
+      ]
+    },
+    "grain_unit": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+    },
+    "grain": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rational": {
+      "oneOf": [
+        { "type": "integer" },
+        { "type": "string", "pattern": "^-?[0-9]+(/[0-9]+)?$" }
+      ]
+    },
+    "grained_rational": {
+      "oneOf": [
+        { "const": 0 },
+        { "const": "0" },
+        { "type": "string", "pattern": "^-?[0-9]+(/[0-9]+)?@[A-Za-z0-9_*/^.-]+$" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["val", "grain"],
+          "properties": {
+            "val": { "$ref": "#/$defs/rational" },
+            "grain": { "$ref": "#/$defs/grain" }
+          }
+        }
+      ]
+    },
+    "grained_matrix": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": { "$ref": "#/$defs/grained_rational" }
+      }
+    },
+    "stencil": {
+      "oneOf": [
+        { "enum": ["axial", "hexagonal"] },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "integer" }
+          }
+        }
+      ]
+    },
+    "form_spec": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["preset", "grain"],
+          "properties": {
+            "preset": { "enum": ["blue", "red", "green", "hyperbolic", "hexagonal"] },
+            "grain": { "$ref": "#/$defs/grain" },
+            "tag": { "type": "string", "minLength": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["grain", "M"],
+          "properties": {
+            "grain": { "$ref": "#/$defs/grain" },
+            "M": { "$ref": "#/$defs/grained_matrix" },
+            "tag": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "site_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["axes", "form"],
+      "properties": {
+        "axes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/grain" } },
+        "form": { "$ref": "#/$defs/form_spec" },
+        "stencil": { "$ref": "#/$defs/stencil" }
+      }
+    },
+    "space": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["axes", "form"],
+          "properties": {
+            "sites": { "const": 1 },
+            "axes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/grain" } },
+            "form": { "$ref": "#/$defs/form_spec" },
+            "stencil": { "$ref": "#/$defs/stencil" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sites"],
+          "properties": {
+            "sites": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/site_spec" } }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["preset"],
+          "properties": {
+            "preset": {
+              "enum": [
+                "euclidean_2d",
+                "euclidean_3d",
+                "red_2d",
+                "green_2d",
+                "hexagonal_2d",
+                "hyperbolic_3d",
+                "minkowski_1_1",
+                "minkowski_1_3"
+              ]
+            },
+            "grain": { "$ref": "#/$defs/grain" },
+            "time_grain": { "$ref": "#/$defs/grain" },
+            "space_grain": { "$ref": "#/$defs/grain" },
+            "sites": { "type": "integer", "minimum": 1, "maximum": 256 },
+            "stencil": { "$ref": "#/$defs/stencil" },
+            "tag": { "type": "string", "minLength": 1 },
+            "overrides": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^(0|[1-9][0-9]*)$": { "$ref": "#/$defs/site_spec" }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "claim_determines": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "step", "map", "inputs", "observe"],
+      "properties": {
+        "method": { "const": "determines" },
+        "step": { "$ref": "#/$defs/step_table" },
+        "map": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/u32" } },
+        "inputs": { "type": "array", "items": { "$ref": "#/$defs/u32" } },
+        "observe": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/i64" } }
+      }
+    },
+    "claim_endpoints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "step", "map", "inputs"],
+      "properties": {
+        "method": { "const": "endpoints" },
+        "step": { "$ref": "#/$defs/step_table" },
+        "map": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/u32" } },
+        "inputs": { "type": "array", "items": { "$ref": "#/$defs/u32" } }
+      }
+    },
+    "claim_commutes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "step", "permutation"],
+      "properties": {
+        "method": { "const": "commutes" },
+        "step": { "$ref": "#/$defs/step_table" },
+        "permutation": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/u32" } }
+      }
+    },
+    "claim_direct_support": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "order", "map"],
+      "properties": {
+        "method": { "const": "direct_support" },
+        "order": { "$ref": "#/$defs/bit_matrix" },
+        "map": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/u32" } }
+      }
+    },
+    "claim_truncate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "grain", "coeff", "below", "samples", "test"],
+      "properties": {
+        "method": { "const": "truncate" },
+        "grain": { "$ref": "#/$defs/grain_unit" },
+        "coeff": { "type": "array", "items": { "$ref": "#/$defs/i64" } },
+        "below": { "$ref": "#/$defs/u32" },
+        "samples": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/i64" } },
+        "test": { "$ref": "#/$defs/count_test" }
+      }
+    },
+    "claim_rescale": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "grain", "divisor", "bits", "samples", "test"],
+      "properties": {
+        "method": { "const": "rescale" },
+        "grain": { "$ref": "#/$defs/grain_unit" },
+        "divisor": { "type": "integer", "minimum": 1 },
+        "bits": { "type": "integer", "minimum": 1, "maximum": 128 },
+        "samples": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/i64" } },
+        "test": { "$ref": "#/$defs/count_test" }
+      }
+    },
+    "claim_symmetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "space", "site", "kind", "generators"],
+      "properties": {
+        "method": { "const": "symmetry" },
+        "space": { "$ref": "#/$defs/space" },
+        "site": { "type": "integer", "minimum": 0 },
+        "kind": { "enum": ["lattice", "rational"] },
+        "generators": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/grained_matrix" } },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "group_order": { "type": "integer", "minimum": 1 },
+            "regrain_factor": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "claim_transport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "space", "edges"],
+      "properties": {
+        "method": { "const": "transport" },
+        "space": { "$ref": "#/$defs/space" },
+        "edges": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "to", "map"],
+            "properties": {
+              "from": { "type": "integer", "minimum": 0 },
+              "to": { "type": "integer", "minimum": 0 },
+              "map": { "$ref": "#/$defs/grained_matrix" }
+            }
+          }
+        },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "flat_loop": { "type": "boolean" },
+            "holonomy": { "$ref": "#/$defs/grained_matrix" }
+          }
+        }
+      }
+    },
+    "claim_abstraction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "target"],
+      "properties": {
+        "method": { "const": "abstraction" },
+        "projection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["codomain", "map", "mode"],
+          "properties": {
+            "codomain": { "type": "integer", "minimum": 1 },
+            "map": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 0 } },
+            "mode": { "enum": ["recoverable", "lossy"] },
+            "dropped": { "type": "string" }
+          }
+        },
+        "target": { "type": "object" }
+      }
+    }
+  }
+}

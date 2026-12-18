@@ -1,6 +1,6 @@
 [package]
 name = "granum_kernel"
-version = "0.3.2"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.85"
 description = "Finite, exact kernel for Granum (explicit-grain mathematics): bounded naturals, finite sets, multisets, certified partial orders, exact rationals, chromogeometry, bounded processes, and explicitly-inexact estimates."

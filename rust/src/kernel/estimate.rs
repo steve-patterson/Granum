@@ -276,19 +276,7 @@ impl<T: EstValue> Est<T> {
         Est { value: x.clone(), n: N::one_count(), bound: Bound::Interval { lo: x.clone(), hi: x }, rule: "exact" }
     }
 
-    /// Legacy v0.1/v0.1.1 point comparison `est ≤ x` (crate-internal only; v0.2+
-    /// comparisons MUST use `library::estcmp` over certified spans).
-    pub(crate) fn le_exact(&self, x: &T) -> KResult<Est<bool, T>> {
-        Ok(self.judge(self.value.est_le(x)?))
-    }
-
-    /// Legacy v0.1/v0.1.1 point comparison `x ≤ est` (crate-internal only; v0.2+
-    /// comparisons MUST use `library::estcmp` over certified spans).
-    pub(crate) fn ge_exact(&self, x: &T) -> KResult<Est<bool, T>> {
-        Ok(self.judge(x.est_le(&self.value)?))
-    }
-
-    /// The certified span of this estimate for comparisons (v0.2): an interval
+    /// The certified span of this estimate for comparisons: an interval
     /// `[lo, hi]`, or a centre (the value) with a declared squared half-width.
     /// An estimator bound without a registry certificate certifies nothing:
     /// `EstimateAsExact`.
@@ -306,10 +294,6 @@ impl<T: EstValue> Est<T> {
                 ),
             },
         }
-    }
-
-    fn judge(&self, b: bool) -> Est<bool, T> {
-        Est { value: b, n: self.n.clone(), bound: self.bound.clone(), rule: self.rule }
     }
 }
 
@@ -351,9 +335,9 @@ mod tests {
         let b = Bound::Estimator(EstimatorBound::new("bernoulli", r(2236, 9025), None));
         let e = Est::new(r(52, 95), 20, b, "myrheim-meyer").unwrap();
         assert_eq!((e.n().value(), e.rule()), (20, "myrheim-meyer"));
-        assert!(!*e.le_exact(&r(1, 2)).unwrap().declassify_for_report());
-        assert!(*e.ge_exact(&r(1, 2)).unwrap().declassify_for_report());
+        assert_eq!(e.span().unwrap_err().code, ErrorCode::EstimateAsExact(None));
         let i = Est::new(r(52, 95), 20, Bound::Interval { lo: r(1, 2), hi: r(3, 5) }, "myrheim-meyer").unwrap();
+        assert!(matches!(i.span().unwrap(), SpanOf::Interval { .. }));
         assert!(matches!(i.bound(), Bound::Interval { .. }));
         let est_bound = ErrorCode::CertificateInvalid(CertDetail::EstBound);
         let bad = Est::new(Rat::from_int(5), 3, Bound::Interval { lo: Rat::ZERO, hi: Rat::ONE }, "m");

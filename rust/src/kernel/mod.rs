@@ -1,4 +1,4 @@
-//! The trusted kernel (KERNEL_SPEC_v0 §2–§6): bounded scalars with width, grain
+//! The trusted kernel (`docs/SPEC.md` §2): bounded scalars with width, grain
 //! and kind; finite sets and multisets; certified relations and orders; prime
 //! fields; kinded measures; processes; estimates.
 

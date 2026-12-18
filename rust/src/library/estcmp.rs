@@ -8,9 +8,8 @@
 //! (squared form of `d ≥ h1 + h2`, no square roots). Results are three-valued
 //! ([`Tri`]); `Undetermined` never satisfies an expected value.
 //!
-//! The comparison vocabulary is exactly `le`, `lt`, `eq` (spec-owner ruling,
-//! KERNEL_SPEC_v0.2_ADDENDUM A2): `ge`/`gt` are not provided; a v0.2 claim
-//! that calls them is a format error (see NOT_ENFORCED.md).
+//! The comparison vocabulary is exactly `le`, `lt`, `eq` (`docs/SPEC.md` §1):
+//! `ge`/`gt` are not provided (see `docs/NOT_ENFORCED.md`).
 
 use crate::kernel::error::{cert_err, CertDetail, KResult};
 use crate::kernel::estimate::{Est, EstCmp, SpanOf, Tri};

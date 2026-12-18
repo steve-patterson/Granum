@@ -1,96 +1,91 @@
-# granum_check — judge one claim with granum_kernel (v0.3.2)
+# `granum_check` — Single-Claim CLI Verifier (`v0.5.0`)
 
-`granum_check` reads **one** suite entry (a JSON object of the same shape as one item of
-`entries` or `format_tests` in `tests/wildberger_suite.json` or
-`tests/causal_sets/causal_set_suite.json`). It judges the entry with the same code the
-conformance harness uses and prints **exactly one line** of JSON to stdout. The judging
-code is not reimplemented: both the CLI binary and the conformance test harnesses call the
-shared `granum_kernel::checker` module (`src/checker/`).
+`granum_check` reads **one** JSON claim from a file or stdin, verifies it with `granum_kernel::checker`, and prints **exactly one line** of JSON to stdout.
 
-It always uses v0.2 semantics for the v0.1/v0.2 suite methods. Claims whose `check.method` is `symmetry`, `transport`, or `abstraction` (or a `reject` wrapper around one) are judged by the v0.3 checker; see `KERNEL_SPEC_v0.3.md` and `schemas/granum_v0.3.schema.json`. `GRANUM_SPEC` is forced to `0.2`, whatever the environment says.
-
-## Build and run
+## Build and Run
 
 ```sh
-cd rust && cargo build --release
-./target/release/granum_check claim.json           # from a file
-./target/release/granum_check < claim.json         # from stdin (or FILE = -)
-./target/release/granum_check --suite causal claim.json
+cd rust
+cargo build --release --bin granum_check
+
+./target/release/granum_check claim.json    # from a file
+./target/release/granum_check < claim.json  # from stdin
+./target/release/granum_check - < claim.json
 ```
 
-`--suite wildberger|causal` picks the runner. If you leave it out, the binary routes strictly
-from the semantic `check` payload (never from non-semantic metadata such as `area`, `source`,
-`id`, or `title`), dispatching causal-set methods and order/poset constructs to the causal
-runner and everything else to the algebra runner. The guess is right for every entry in both live
-suites, but a GUI should pass `--suite` when it knows which suite the entry came from.
+## Input Envelope
 
-## Output (one line)
+Every claim must be a strict RFC 8259 JSON object (no duplicate keys, no float tokens) with **exactly three top-level keys**:
 
 ```json
-{"verdict":"pass|reject|undetermined|skip|format_error|internal_error",
- "tag":"<kernel error tag, e.g. KindMismatch, CertificateInvalid[trans], EstimateAsExact[undetermined]> | null",
- "path":"<A1 constructor path of a KindMismatch, e.g. order.R> | null",
- "reason":"<short plain-English explanation>",
- "matches_expected":true|false|null,
- "expected":"<the entry's expect_error[expect_detail] or 'FormatError: <text>'> | null",
- "partial":true|false,
- "id":"<entry id> | null",
- "suite":"wildberger|causal|null",
- "kernel":"granum v0.3.2"}
+{
+  "id": "<non-empty string>",
+  "spec": "0.4" | "0.5",
+  "check": { "method": "...", ... }
+}
 ```
 
-(The output is a single line. It is wrapped here only to make it readable.)
+- **`spec: "0.4"` methods:** `determines`, `endpoints`.
+- **`spec: "0.5"` methods:** `determines`, `endpoints`, `commutes`, `direct_support`, `truncate`, `rescale`, `symmetry`, `transport`, `abstraction`.
+- Full schema: [schemas/granum.schema.json](../schemas/granum.schema.json).
 
-| verdict | meaning | exit |
-|---|---|---|
-| `pass` | the kernel verified the claim exactly (for a `reject` entry: the inner claim was *accepted*) | 0 |
-| `reject` | the kernel raised an error (`tag`), or its exact result differs from the claim (`tag` null) | 0 |
-| `undetermined` | the kernel raised `EstimateAsExact[undetermined]` (ADDENDUM A4.5) | 0 |
-| `skip` | the kernel does not support the claim (Box[w], width > 128, pdiv_exact/coeff/spr/fct, …). `partial:true` means only the numeric parts were checked (KD-07) | 3 |
-| `format_error` | the input is not valid JSON, is not an object, or the entry is malformed (envelope, closed objects, v0.2 shape rules, missing fields) | 2 |
-| `internal_error` | unexpected internal checker panic caught at the top-level boundary | 4 |
+## Output (One Line)
 
-For a `method: "reject"` entry, `verdict`/`tag` show what the kernel actually concluded about
-the **inner** claim, and `matches_expected` shows whether that conclusion is the one the entry
-expects (same test as the harness: code, `expect_detail`, `expect_at_step`,
-`expect_counterexample`). For a `format_tests` item, `matches_expected` shows whether the
-harness counts the refusal as correct. For an ordinary claim with no stated expectation,
-`matches_expected` is `null`.
-
-## Examples (real output)
-
-Pass (Wildberger RT-01):
-
-```sh
-$ python3 -c "import json;print(json.dumps(json.load(open('../tests/wildberger_suite.json'))['entries'][0]))" | target/release/granum_check
-{"verdict":"pass","tag":null,"path":null,"reason":"claim verified exactly by the kernel","matches_expected":null,"expected":null,"partial":false,"id":"RT-01","suite":"wildberger","kernel":"granum v0.3.2"}
-$ echo $?
-0
+```json
+{
+  "id": "<claim id | null>",
+  "partial": false,
+  "verdict": "pass|reject|skip|format_error|internal_error",
+  "tag": "<kernel ErrorCode tag | null>",
+  "reason": "<concise explanation>",
+  "report": { ... } | null,
+  "kernel": "granum v0.5.0"
+}
 ```
 
-Reject (Wildberger `RJ-18`, Blue quadrance plus red quadrance is a KindMismatch):
+(The actual output is compact single-line JSON.)
+
+| `verdict` | Meaning | Exit Code |
+|---|---|---:|
+| `pass` | Claim verified (`report.holds: true` for preservation methods; certificate verified for geometry/abstraction). | `0` |
+| `reject` | Preservation claim refuted with canonical witness (`report.holds: false`, `tag: null`), or kernel invariant/certificate rejected (`tag` set, `report: null`). | `0` |
+| `skip` | Unsupported `spec` or `method`, a `"0.5"` method under `"spec": "0.4"`, or work budget exceeded (`WorkLimit`). | `3` |
+| `format_error` | Malformed JSON, duplicate key, float literal, or schema/shape violation. | `2` |
+| `internal_error` | Unexpected internal panic caught at the CLI boundary. | `4` |
+
+## Worked Examples (Live Output)
+
+### 1. `determines` — refutation with canonical state-pair witness and minimal refinement
 
 ```sh
-$ python3 -c "import json;print(json.dumps([e for e in json.load(open('../tests/wildberger_suite.json'))['entries'] if e['id']=='RJ-18'][0]))" | target/release/granum_check
-{"verdict":"reject","tag":"KindMismatch","path":null,"reason":"kernel rejected the claim: KindMismatch: add: kind QuadB vs QuadR","matches_expected":true,"expected":"KindMismatch","partial":false,"id":"RJ-18","suite":"wildberger","kernel":"granum v0.3.2"}
-$ echo $?
-0
+$ printf '%s\n' '{"id":"D01","spec":"0.4","check":{"method":"determines","step":[[1],[2],[3],[0]],"map":[0,1,2,1],"inputs":[0],"observe":[0,1,2,1]}}' | ./rust/target/release/granum_check
+{"id":"D01","partial":false,"verdict":"reject","tag":null,"reason":"preservation claim refuted with canonical witness","report":{"method":"determines","holds":false,"witness":{"kind":"pair","states":[1,3],"answers":[2,0]},"answers":[[1],[0,2],[1]],"refinement":[0,1,2,3]},"kernel":"granum v0.5.0"}
 ```
 
-Pass (v0.3 toggleable space preset: `minkowski_1_1` with mixed `tick`/`px` grains and a rational Lorentz boost):
+### 2. `endpoints` — spurious multi-step coarse path with shrinking fine survivors
 
 ```sh
-$ printf '%s\n' '{"kind":"exact","check":{"method":"symmetry","space":{"preset":"minkowski_1_1","time_grain":"tick","space_grain":"px"},"site":0,"kind":"rational","generators":[[["5/4@1","3/4@tick/px"],["3/4@px/tick","5/4@1"]]],"expect":{"regrain_factor":4}}}' | target/release/granum_check
-{"verdict":"pass","tag":null,"path":null,"reason":"claim verified exactly by the kernel","matches_expected":null,"expected":null,"partial":false,"id":null,"suite":"wildberger","kernel":"granum v0.3.2"}
-$ echo $?
-0
+$ printf '%s\n' '{"id":"E02","spec":"0.4","check":{"method":"endpoints","step":[[1],[2],[3],[0]],"map":[0,1,2,1],"inputs":[0,0]}}' | ./rust/target/release/granum_check
+{"id":"E02","partial":false,"verdict":"reject","tag":null,"reason":"preservation claim refuted with canonical witness","report":{"method":"endpoints","holds":false,"witness":{"kind":"spurious_path","labels":[0,1,0],"survivors":[[0],[1],[]]},"exact":[[2],[1],[0]],"projected":[[0,2],[1],[0,2]]},"kernel":"granum v0.5.0"}
 ```
 
-Pass (v0.3 replicated space preset: 2-site `euclidean_2d` loop with non-trivial 90° discrete holonomy):
+### 3. `direct_support` — detecting a closure-only invented order link under coarsening
 
 ```sh
-$ printf '%s\n' '{"kind":"exact","check":{"method":"transport","space":{"preset":"euclidean_2d","grain":"px","sites":2},"edges":[{"from":0,"to":1,"map":[["1@1",0],[0,"1@1"]]},{"from":1,"to":0,"map":[[0,"-1@1"],["1@1",0]]}],"expect":{"flat_loop":false,"holonomy":[[0,"-1@1"],["1@1",0]]}}}' | target/release/granum_check
-{"verdict":"pass","tag":null,"path":null,"reason":"claim verified exactly by the kernel","matches_expected":null,"expected":null,"partial":false,"id":null,"suite":"wildberger","kernel":"granum v0.3.2"}
-$ echo $?
-0
+$ printf '%s\n' '{"id":"C01","spec":"0.5","check":{"method":"direct_support","map":[0,1,1,2],"order":[[1,1,0,0],[0,1,0,0],[0,0,1,1],[0,0,0,1]]}}' | ./rust/target/release/granum_check
+{"id":"C01","partial":false,"verdict":"reject","tag":null,"reason":"preservation claim refuted with canonical witness","report":{"method":"direct_support","holds":false,"witness":{"kind":"closure_only","labels":[0,1,2],"fine_edges":[[0,1],[2,3]]}},"kernel":"granum v0.5.0"}
+```
+
+### 4. `truncate` — small residual (`+1`) flipping an `even` predicate
+
+```sh
+$ printf '%s\n' '{"id":"P02","spec":"0.5","check":{"method":"truncate","grain":"cell","coeff":[0,2000,1],"below":2,"samples":[1],"test":{"op":"even"}}}' | ./rust/target/release/granum_check
+{"id":"P02","partial":false,"verdict":"reject","tag":null,"reason":"preservation claim refuted with canonical witness","report":{"method":"truncate","holds":false,"witness":{"kind":"changed_answer","index":0,"original":false,"simplified":true},"kept":[0,2000],"remainder":[0,0,1],"residual_range":[1,1],"max_abs_index":0},"kernel":"granum v0.5.0"}
+```
+
+### 5. `symmetry` — toggleable `minkowski_1_1` preset with mixed `tick`/`px` grains and rational Lorentz boost
+
+```sh
+$ printf '%s\n' '{"id":"G01","spec":"0.5","check":{"method":"symmetry","space":{"preset":"minkowski_1_1","time_grain":"tick","space_grain":"px"},"site":0,"kind":"rational","generators":[[["5/4@1","3/4@tick/px"],["3/4@px/tick","5/4@1"]]],"expect":{"regrain_factor":4}}}' | ./rust/target/release/granum_check
+{"id":"G01","partial":false,"verdict":"pass","tag":null,"reason":"claim verified exactly by the kernel","report":null,"kernel":"granum v0.5.0"}
 ```

@@ -14,4 +14,5 @@ pub mod rat;
 pub mod zmod;
 
 pub mod abstraction;
+pub mod preservation;
 pub mod symmetry;

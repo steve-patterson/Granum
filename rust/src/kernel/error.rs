@@ -1,4 +1,4 @@
-//! Kernel error codes, named exactly as in KERNEL_SPEC_v0 §4.2.
+//! Kernel error codes (`docs/SPEC.md` §5).
 //!
 //! Every fallible operation returns `Result<_, KernelError>`; nothing panics on
 //! valid input. A [`KernelError`] carries a spec [`ErrorCode`], a human-readable

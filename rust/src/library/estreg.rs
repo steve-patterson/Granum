@@ -1,4 +1,4 @@
-//! The estimator registry (v0.2, KERNEL_SPEC_v0.2_ADDENDUM A2/A3/A4.3).
+//! The estimator registry (`docs/SPEC.md` §1, `docs/NOT_ENFORCED.md` §3).
 //!
 //! An `Est` bound `{estimator: name, params}` names a registry entry. Only the
 //! registry certifies a half-width (A4.3: a bound written in a claim is not a

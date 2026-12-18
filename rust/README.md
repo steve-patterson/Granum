@@ -1,27 +1,35 @@
 # Granum (`granum_kernel`)
 
-`granum_kernel` is a finite, exact kernel for Granum (explicit-grain mathematics), written in Rust (v0.3.2). It implements `KERNEL_SPEC_v0.1.1.md`, the v0.2 addendum, and `docs/KERNEL_SPEC_v0.3.md`.
+`granum_kernel` is a finite, exact verification kernel and library for Granum (explicit-grain mathematics and conclusion preservation under simplification), written in Rust (`v0.5.0`). See [`../docs/SPEC.md`](../docs/SPEC.md) for the full specification.
 
-- There are no floats, reals or infinite objects. The crate uses `#![forbid(unsafe_code)]` and strict clippy.
-- Every value has a width, a grain and a kind. Widths follow the spec's conservative rules, and narrowing is explicit. Overflow is an error and never wraps.
-- Functions are total. They fail with a `KernelError` carrying one of the 25 `ErrorCode`s; `CertificateInvalid` also carries one of 21 detail tags. Suite-format problems are reported separately as a `FormatError`.
+- There are no floats, reals, or infinite objects. The crate uses `#![forbid(unsafe_code)]`, zero external crate dependencies, and strict Clippy lints.
+- Every dimensional value carries a site, kind, grain, and width. Widths follow conservative syntactic rules, narrowing is explicit, and overflow is an error that never wraps.
+- Functions are total. Failures return a `KernelError` carrying one of 25 `ErrorCode`s (`CertificateInvalid` always carries one of 21 detail tags). Malformed JSON inputs return a distinct `FormatError`.
 
-Layout:
-- `src/kernel/` (trusted): bigint (1024-bit finite exact integer), scalar, grain (incl. `SiteId`, `FormId`), finset, multiset, relation, order (Perm, Order, StrictOrder, Order2D, conv_pair), fp, measure (site-anchored `Pt`, grain-typed `Form`), projection (`Plurality`, `Projection`, ledgers), process, estimate, error.
-- `src/library/`: rat, zmod (Z/n with inverse witnesses), chromo, poly, mpoly (identity / sos / grid checkers and nonzero derivations), primes, orders, estreg, estcmp, growth (sequential growth of causal sets), symmetry (`SymCert`, `TransportCert`, `QtyRat`, toggleable space/form/stencil presets), abstraction (congruence, nondeterministic quotients, order coarsening, decimation, Alexandrov profiles, vertex transitivity).
+## Layout
+
+- `src/kernel/` (trusted): `bigint` (1024-bit finite exact integer), `scalar`, `grain` (incl. `SiteId`, `FormId`), `finset`, `multiset`, `relation`, `order` (`Perm`, `Order`, `StrictOrder`, `Order2D`, `conv_pair`), `fp` (deterministic 7-base `u64` Miller–Rabin), `measure` (site-anchored `Pt`, grain-typed `Form`), `projection` (`Plurality`, `Projection`, `RecoverableLedger`, `LossyLedger`), `process`, `estimate`, `error`.
+- `src/library/`: `preservation` (`determines`, `endpoints`, `commutes`, `direct_support`, `truncate`, `rescale`), `symmetry` (`SymCert`, `TransportCert`, `QtyRat`, composable space/form/stencil presets), `abstraction` (`FiniteMachine`, `CongruenceCert`, `NondetQuotient`, `CoarsenCert`, `decimate`, `alexandrov_profile`, `verify_vertex_transitive`), plus exact math modules (`rat`, `zmod`, `field`, `chromo`, `poly`, `mpoly`, `primes`, `orders`, `estreg`, `estcmp`, `growth`).
 - `src/format.rs`: `FormatError`.
-- `src/checker/`: unified JSON claim checker (`algebra`, `causal`, `common`, `v03` for `symmetry` / `transport` / `abstraction` claims, and semantic router) shared by `granum_check` and the conformance test harnesses (`tests/suite.rs`, `tests/causal.rs`).
-- `schema_v0.1.1.json`: the v0.1.1 closed objects, as a JSON Schema (hand-written).
+- `src/checker/`: single strict RFC 8259 JSON parser (`json.rs`), preservation decoder (`preservation.rs`), geometry/abstraction decoder (`geometry.rs`), and versioned `{id, spec, check}` dispatcher (`mod.rs`).
+- `src/bin/granum_check.rs`: single-claim CLI verifier.
+- `tests/`: contract vector & property tests (`preservation.rs`), symmetry/abstraction & preset tests (`symmetry_abstraction.rs`), and kernel/library hardening tests (`kernel_hardening.rs`).
+
+## Test & Lint
 
 ```sh
 cargo test --release
 cargo clippy --all-targets -- -D warnings
 ```
 
-Environment variables: `GRANUM_SPEC=0.1` switches to v0.1 rules; `GRANUM_SPEC=0.2` adds the v0.2-only format rules (see `docs/NOT_ENFORCED.md`). `WILDBERGER_SUITE` and `CAUSAL_SUITE` override the suite paths.
+`../docs/NOT_ENFORCED.md` documents the compile-time vs. runtime enforcement boundary for every invariant.
 
-`docs/NOT_ENFORCED.md` lists the rules Rust cannot enforce statically and how this crate handles each one.
+## `granum_check` (One Claim, One Line of JSON)
 
-## granum_check (one claim, one line of JSON)
+`cargo build --release --bin granum_check` builds `target/release/granum_check`. It reads one `{id, spec, check}` JSON claim from stdin or `argv[1]` and prints one line:
 
-`cargo build --release` also builds `target/release/granum_check`. It judges a single suite entry, read from stdin or from `argv[1]`, with v0.2 semantics (v0.3 methods are routed to the v0.3 checker under the same v0.2 `no_floats` and `reject` CLI contract), using the harness's own code path. It prints one line: `{"verdict":"pass|reject|undetermined|skip|format_error|internal_error","tag":…,"path":…,"reason":…,"matches_expected":…,"kernel":"granum v0.3.2"}`. Exit codes: 0 judged, 2 format error, 3 skip, 4 internal error. See `docs/USAGE_granum_check.md` for the full format and examples.
+```json
+{"id":...,"partial":false,"verdict":"pass|reject|skip|format_error|internal_error","tag":...,"reason":...,"report":...,"kernel":"granum v0.5.0"}
+```
+
+Exit codes: `0` judged (`pass`/`reject`), `2` `format_error`, `3` `skip`, `4` `internal_error`. See `../docs/USAGE_granum_check.md` for full details and worked examples.

@@ -1,149 +1,52 @@
-# NOT_ENFORCED: rules Rust does not enforce at compile time
+# NOT_ENFORCED: Compile-Time vs. Runtime Enforcement Audit (`v0.5.0`)
 
-Pinned to **KERNEL_SPEC_v0.1.1.md** (current sha256 `6cedfb38d2f52df85d9e9d1da41dbb7575406190ff083190297e9c515e386eaa`; historic v0.1.1 baseline `2061e17e2c8d83ccc3dbe0970ef4fd2034ea28a0d3386ec97822b447320091cb`).
-For each rule the group wants, this file says how `granum_kernel` enforces it:
+Pinned to **`docs/SPEC.md`** and **`schemas/granum.schema.json`** (sha256 `c1e9e14e8aea961987ee49aeadc7d01015d90326e17c45a45d6d9576310e3d5d`).
 
-- **CT**: at compile time.
-- **RT**: by a runtime check that returns a `KernelError`.
-- **LINT**: by clippy or a source scan.
-- **CONV**: by convention or review only.
+For each invariant required by Granum, this document records how `granum_kernel` enforces it:
 
-The last section lists where this crate differs from the spec's §8 table.
+- **CT**: enforced at Rust compile time (type sealing, private fields, trait absence).
+- **RT**: enforced at runtime, returning a typed `KernelError` or `FormatError`.
+- **LINT**: enforced by Clippy (`-D warnings`), `#![forbid(unsafe_code)]`, or `source_scan`.
+- **CONV**: convention or code review only (explicitly tracked gaps).
 
-## Value and type discipline
-1. **Width per value; width arithmetic (`+`: max+1, `×`: w1+w2).** RT. `Z`/`N` store their width as a runtime field. Every op computes the result width by the spec's syntactic rules. Kernel `Z`/`N` scalars cap at `MAX_WIDTH = 128` (`Overflow` above 128), while `Rat`, `mpoly`, and `Q` domains up to width 1024 are backed by the zero-dependency 1024-bit finite `BigInt` (`src/kernel/bigint.rs`). `narrow(w)` is the only way to reduce a width, and it returns `Overflow` if the value doesn't fit. Declared types in suite claims are checked as declared ≥ derived, else `WidthMismatch`.
-2. **Value-dependent bounds** (`Fin[n]` with a runtime n, `clog2(count)`, loop counts). RT. Sizes are checked at construction, and every operation checks that its operands share n.
-3. **Grain is part of the type, with no implicit conversion.** RT. `Grain` is a runtime value. Mixed-grain `+`/`−` gives `GrainMismatch`. The only explicit conversions are `regrain[m]` and `divmod[m]`. There are no `From` impls and no `std::ops`.
-4. **Kinds and sites** (`SiteId`, `Axis`, `Path`, `Quad(FormId)`, `Spread(FormId)`, …). RT + CT sealing. Combining two values checks **site → kind → grain → width** in that order (`UndeclaredSymmetry` before `KindMismatch` before `GrainMismatch` before `WidthMismatch`/`Overflow`). In `v0.3.1`, `Z::with_site`, `Z::with_kind`, and `QtyRat::new` are crate-internal (`pub(crate)`), and `QtyRat` does not derive `PartialEq` (equality is fallible via `QtyRat::eq_value`), so external callers can only earn sites and kinds through sealed operations.
-5. **Overflow is explicit and never wraps.** RT + LINT. All arithmetic uses `checked_*`, and `clippy::arithmetic_side_effects` is denied in library code.
-6. **Division only by a proven-nonzero divisor.** CT (shape) + RT. `div` takes a `NonZero<T>`, built only by `NonZero::new` (which returns an `Option`). In Q(vars), a divisor needs a derivation from the claim's `nonzero` hypotheses (`mpoly::nz_derive`). In chromogeometry, an underivable divisor is `NullLine`/`NullPoint`.
-7. **The factor-nonzero rule applies only in integral domains.** RT. `NzDomain` is one of `Z`, `Q`, `Fp(p)` or `ZMod(n)`. Rules 3 and 6 are refused unless `integral()` holds. A factorization, whether supplied (`{of, c, factors}`) or computed, is trusted only after `c·f1·…·fk − h ≡ 0` has been multiplied out. A bad supplied factorization is `CertificateInvalid[witness]`. The link between the `NzDomain` and the field type is CONV: the caller must pass the right one.
-8. **Z/n division needs an inverse witness.** RT. `Zmod::div` multiplies out `a·u ≡ 1`. A supplied witness that fails is `CertificateInvalid[witness]`. If no unit is found, the error is `DivisionByZero`.
-9. **No square roots.** CT for kernel types. Primality testing (`fp::is_prime`) uses deterministic 7-base `u64` Miller–Rabin with `u128` modular arithmetic (zero floats, zero square roots). A composite modulus is `CertificateInvalid[grid]`.
+---
 
-## Floats
-10. **No floats in this crate.** LINT + RT test. Clippy denies float lints, `disallowed-types` bans `f32`/`f64`, and a unit test scans `src/` for float tokens.
-11. **No floats in downstream user code.** CONV. The lints here don't apply to a user's crate. **Gap** (§8 row 2).
+## 1. Value, Grain, Kind & Site Discipline
 
-## Certificates
-12. **Certificates are carried in types** (`Order`, `StrictOrder`, `Perm`, `Order2D`, `Field`). CT for sealing (private fields, checked constructors) + RT for the checks themselves (`refl`, `antisym`, `trans`, `irrefl`, `perm`). The proposition itself is not a type. At the suite level, an uncertified or strict relation used where an `Order` is required raises `UncertifiedOrder`. `to_strict` and `to_reflexive` are total. `conv_pair(P, S)` is the checked claim and fails with `CertificateInvalid[roundtrip]`.
-13. **21 `CertificateInvalid` tags.** CT, via the `CertDetail` enum (16 v0.1/v0.2 tags plus 5 v0.3 tags: `sym-form`, `sym-stencil`, `sym-transport`, `congruence`, `coarsen-order`). `witness` is used only when a supplied witness fails. `grid` reports the first failing point.
-14. **Symmetry generators.** CONV/RT. Checking generators is sound only if the group is declared as generated by them, and the caller is responsible for that declaration.
+1. **Width per value & syntactic width arithmetic (`+`: `max+1`, `×`: `w1+w2`).** **RT.** `Z` and `N` store width as a runtime field (`MAX_WIDTH = 128`, `Overflow` above 128). `Rat`, `mpoly`, and `preservation` polynomial evaluation use the stack-allocated 1024-bit exact `BigInt` (`src/kernel/bigint.rs`). `narrow(w)` is the only way to reduce width and returns `Overflow` if the value does not fit.
+2. **Value-dependent finite bounds (`Fin[n]`, `FinSet`, `Rel`, `Order`).** **RT.** Sizes are validated at construction; binary operations check operand universes match.
+3. **Explicit grains with no implicit conversion.** **RT.** `Grain` is a runtime free-abelian value. Mixed-grain `+`/`−` returns `GrainMismatch`. The only grain conversions are explicit `regrain` and `divmod`. There are no `std::ops` or implicit `From` conversions.
+4. **Site isolation, measure kinds, and check ordering.** **CT sealing + RT checks.** Combining two values checks **site → kind → grain → width** in that order (`UndeclaredSymmetry` → `KindMismatch` → `GrainMismatch` → `WidthMismatch`/`Overflow`). `Z::with_site`, `Z::with_kind`, `Z::retag_site_and_form`, and `QtyRat::new` are `pub(crate)`, and `QtyRat` omits `PartialEq` in favor of fallible `QtyRat::eq_value`. Only `TransportCert::transport_quad` can retag a quadrance's site, form, and grain (enforcing `from_site`, `from_form`, and `from_grain`).
+5. **Multiplication clears `Kind`.** **RT (documented rule).** `Z::mul` multiplies grains and sets `Kind` to `None`, so multiplying two distinct kinds by unitless `1` yields unkinded values of the same grain. Preserving `Kind` under dimensionless `Grain::one()`, `Kind::None` scalar scaling is tracked for a future revision.
+6. **Overflow is explicit and never wraps.** **RT + LINT.** Arithmetic uses `checked_*` and `clippy::arithmetic_side_effects` is denied in crate code.
+7. **Division requires a proven-nonzero divisor.** **CT (shape) + RT.** `div` takes `NonZero<T>`, constructed only via `NonZero::new`. In `Q(vars)`, `mpoly::nz_derive` checks derivations against declared `nonzero` hypotheses (restricting integral-domain factor rules to `Z`, `Q`, `Fp(p)` — the link between `NzDomain` and the caller's field type is **CONV**). In `Z/n`, `Zmod::div` multiplies out `a·u ≡ 1`. In `chromo`, zero divisors return `NullLine`/`NullPoint`.
+8. **No square roots or floating-point arithmetic.** **LINT + RT test (crate); CONV (downstream callers).** `#![forbid(unsafe_code)]`, `disallowed-types` bans `f32`/`f64`, Clippy denies float lints, `source_scan` scans every source file in `src/` for float tokens, and `fp::is_prime` uses deterministic 7-base `u64` Miller–Rabin with integer modular arithmetic. Downstream crates using `granum_kernel` as a Rust dependency are not covered by this crate's Clippy config (**CONV** gap).
 
-## Processes and liveness
-15. **Totality and termination of `step`.** CONV. The signature fixes the shape S×I → S×(O+Widen+Halt), but termination is not checked. **Gap**.
-16. **Declared step bound.** RT. `run` checks it and fails with `NonTotal`.
-17. **Invariants.** RT. An invariant is either a zero-expression or a decidable predicate. `over: "step"` predicates are two-state and read `R_prev`. Invariants are checked after every step and on every state of an `exhaustive` certificate. The `holds` registry is closed: `rel_is_order`, `top_maximal`, `pasts_unchanged`, `natural_rel`, `newborn_is_post`. Any other name is a FormatError.
-18. **Bounded liveness** (`live{within, zero|predicate, starts, inputs, states_k_max?}`). RT.
-    - A missing `within` is `UnboundedLiveness`.
-    - `"all"`/`"exists"` is a finite tree search of depth ≤ within. The input set is `input_set{ranges, where_zero}`, or the down-closed stems / all selections of each growth state.
-    - `{policy}` follows a single path.
-    - A closed process (no `input`) omits `inputs`. `inputs: "none"` is a format error.
-    - A missed target is `LivenessFails`.
-    - Finiteness of the input set is a format check, not a type. **Gap** (§8 row 15).
-19. **Legacy v0.1 liveness** (`live{psi, B, policy, states_k_max, expect_checked}`). This form is accepted only with `GRANUM_SPEC=0.1`, for the frozen v0.1 causal-set suite. It is mapped explicitly:
-    - `B` → `within`
-    - `psi` ∈ {"newborn is a post", "newborn is a post (eventually)"} → `holds newborn_is_post(R)`
-    - `policy: gregarious_mod3` → `inputs {policy}`
-    - `states_k_max` → `starts: "reachable"`
-    - `expect_checked` → `expect_starts`
+---
 
-    Under v0.1.1 these keys are a FormatError.
+## 2. Certificates, Orders & Symmetry
 
-## Estimates
-20. **Exact vs Est.** CT. There is no `PartialEq`/`Eq`/`Into` between `Est` and exact values, so exact equality on estimates does not compile. In `v0.3.1`, `Est::le_exact`/`Est::ge_exact` are also crate-private (all comparisons go through `library::estcmp`).
-21. **Every Est declares a bound.** CT sealing + RT. A missing bound is `UndeclaredBound`. A violated or empty interval is `CertificateInvalid[est-bound]`. In `v0.3.1`, `Bound::Estimator(EstimatorBound)` is sealed (`EstimatorBound::new` is `pub(crate)`) and `RegCert` binds `(name, params, n, value, h2)`, preventing forged estimator bounds or cross-estimate certificate reuse.
+9. **Sealed certificate types.** **CT sealing + RT verification.** `Perm`, `Order`, `StrictOrder`, `Order2D`, `Field`, `SymCert`, `TransportCert`, `CongruenceCert`, and `CoarsenCert` have private fields and can only be constructed by their checked constructors (`verify` / `order` / `strict_order`), which validate shape, reflexivity, antisymmetry, transitivity, form preservation, stencil preservation, or acyclicity.
+10. **25 `ErrorCode`s and 21 `CertificateInvalid` detail tags.** **CT** via `ErrorCode` and `CertDetail` enums (no catch-all tag).
+11. **Symmetry generators.** **CONV / RT.** `SymCert::verify` checks every supplied generator against the site form (and optional stencil / group order), which is sound for the subgroup generated by those matrices; declaring that those generators capture the intended symmetry group is the caller's responsibility.
+12. **Deterministic `FormId`.** **RT.** SHA-256 over canonical form data; collision resistance rests on standard SHA-256 assumptions.
 
-## Suite format
-22. **FormatError is a separate type** (`granum_kernel::FormatError`), never an `ErrorCode`. It is raised for:
-    - a bare-integer `exhaustive`;
-    - an unknown `holds` name or input policy;
-    - a claim-level `uses_hypotheses`;
-    - a two-state predicate without `over: "step"`;
-    - `inputs: "none"`;
-    - `inputs` missing when `input` is declared;
-    - `"all"`/`"exists"` without a finite input set;
-    - missing `starts`;
-    - unknown fields in the v0.1.1 closed objects only (`live`, `live.starts`, `live.inputs{policy}`, `input_set`, inline invariants, `predicate`, `certificate.exhaustive` and its `expect`, factorization items, `certificate.uses_hypotheses`).
+---
 
-    The crate has no serde types, so these checks are a hand-written allow-list (`src/checker/common.rs::closed_objects`) rather than `deny_unknown_fields`. `schema_v0.1.1.json` is a hand-written JSON Schema that mirrors it; it was not generated by schemars.
-23. **Metadata is non-semantic.** CONV + test. The runners read only `id` (for printing) and `check`. A run with all metadata scrambled gives identical results.
+## 3. Abstraction, Preservation & Estimates
 
-## Differences from spec §8
-- **Rows 3, 4, 6, 7** (width, width arithmetic, grain, kind): the spec says compile-time enforcement is possible. This crate checks them at runtime instead. That is a v0 design choice: there is one dynamic representation, suite widths are often value-dependent (row 5), and the runners need dynamic types.
-- **Row 9:** agreed. The integral-domain link to the field type is CONV.
-- **Rows 2, 5, 11–15:** agreed gaps.
-- **Rows 17 and 18:** agreed.
+13. **No silent merging (`Plurality`, `Projection`, `LossyLedger`).** **CT sealing + RT.** `Plurality::new` rejects empty, whitespace-only, or duplicate labels; `Plurality::combine_without_projection` always fails with `UndeclaredAbstraction`; `LossyLedger` omits both fibers and `Projection` (retaining only `domain`, `codomain`, `counts`, and a non-empty `dropped` description). Whether the caller's `dropped` string honestly describes what was discarded is **CONV**.
+14. **Empty quotient classes (`CongruenceCert` vs. `preservation`).** **RT.** In `library::abstraction`, `CongruenceCert` assigns empty macro-classes a self-loop to keep non-surjective quotient machines total, whereas `NondetQuotient` leaves empty classes with empty transition sets. In `library::preservation` (`determines`, `endpoints`, `direct_support`), `map` is strictly validated as surjective onto `0..k`, so no empty coarse class can occur.
+15. **Canonical witnesses & pre-expansion budgets.** **RT.** All 6 preservation analyses (`determines`, `endpoints`, `commutes`, `direct_support`, `truncate`, `rescale`) enforce pre-expansion work budgets (`WorkLimit` → CLI `skip`) and deterministically compute the lexicographically smallest witness on refutation.
+16. **Constrained SOS soundness (`library::mpoly`).** **RT.** `mpoly::sos_check` requires every `certificate.constraints` factor `g_j` to appear in `declared_nonneg` and checks denominators of `target`, `multiplier`, `multiplier_sos`, `squares`, and `constraints` against `declared_nonzero`.
+17. **Quarantined estimates (`Est[τ]`).** **CT sealing + RT.** `Est` has no `PartialEq`/`Eq`/`Into` with exact values; `EstimatorBound::new` is `pub(crate)`; `RegCert` binds `(name, params, n, value, h2)` so registry certificates cannot be forged or reused across estimates. Comparisons in `library::estcmp` are root-free squared-rational tests returning `True`, `False`, or `Undetermined`.
+18. **Static estimator registry.** **RT.** `library::estreg` is currently a static in-crate table (`bernoulli` variance `r(1−r)`, uncertified as a half-width). External registry files remain future work.
+19. **Process termination (`kernel::process`).** **CONV (Rust `step` closures) + RT (`run` / `bounded_live`).** The trait signature enforces `S × I → S × (O + Widen + Halt)` and `bounded_live` requires a finite `within` bound (`UnboundedLiveness` if absent), but Rust cannot statically prove that an arbitrary user closure terminates.
 
-## v0.1.1 tightenings from v0.2 schema notes (enforced in both modes)
+---
 
-These follow from the frozen v0.1.1 specification (§4.1) or v0.2 specification rulings, so they apply to v0.1.1 and `GRANUM_SPEC=0.2`:
+## 4. Strict Wire Decoder & CLI (`src/checker/`, `granum_check`)
 
-- `predicate.zero` / `predicate.nonzero` are lists of expression strings ("a bare `{zero: "e"}` is not a spec form").
-- `predicate.holds` is a list of calls; each call must use a registry name **and** the spec's argument list (`(R)`, or `(R_prev, R)` for `pasts_unchanged`). Argument checking is part of the closed predicate form.
-- `predicate.member` is a list of tuples.
-- An inline invariant whose predicate mentions `R_prev` must have `over: "step"`; `over` may only be `"step"`. A `live.predicate` is one-state and may not mention `R_prev`.
-- `input_set` is the object form `{ranges, where_zero}` only (no array form).
-- `certificate.factorization` is a list of closed items with `of` (string), `factors` (list of strings) and `c` an integer or `"p/q"` string. A JSON float in `c` is a format error. `c` stays optional in v0.1.1 (defaults to 1).
-- The test JSON reader no longer panics on a JSON float: it keeps the literal, `int()` refuses it, and the format checks above reject it.
-
-## v0.2-only rules (`GRANUM_SPEC=0.2`; v0.1.1 behaviour unchanged)
-
-- `certificate` closed per method: identity/compute `{factorization}`; sos and sos_multi blocks `{multiplier, multiplier_sos, squares, constraints, uses_hypotheses, factorization}`; process `{inductive, pre_multipliers, exhaustive}`; no certificate on other methods.
-- Envelope `kind` required, in `{exact, identity, inequality, process, rejection, estimate}`; `rejection` ⇒ `check.method = reject`. (The converse is not enforced.) Format tests are not envelope-checked.
-- `expect_detail` required whenever `expect_error = CertificateInvalid`.
-- Bound names (let, vars, state, input list, defs name/params, series names/indices, compute input keys) must be ASCII `[A-Za-z][A-Za-z0-9_]*` and not reserved (`R_prev`, the 5 holds names, the 11 METHOD names).
-- A JSON float anywhere in a claim (including rejection entries) is a format error.
-- `predicate` needs at least one part (v0.1.1 says "each part is optional", so an empty predicate stays legal there).
-- `factorization` item requires `c`.
-
-## Final v0.2 shape rulings (`GRANUM_SPEC=0.2`; `GRANUM_SPEC=0.2-r1` = first-round rules only, used by run (d))
-
-- `order.R`, `conv_pair.P`/`S`: a bare bit-matrix literal **or** a sibling `construct` (`order.construct = c`, `conv_pair.construct = {P?: c, S?: c}`); exactly one per slot, both or neither is a format error. Constructor `c` is closed: `{perm2d: [σ, τ]}` | `{to_reflexive: c}` | `{to_strict: c}` | `{rule: …}`.
-- `perm2d` builds the **StrictOrder** (2D dominance, x < y iff u_x < u_y and v_x < v_y); no flags. `to_reflexive` / `to_strict` wrap it. Kinds are checked before anything is built, so a strict construct in a reflexive slot (`order.R` without `strict: true`, `conv_pair.P`) is the kernel error `KindMismatch`, not a format error, and comes before PermCert (`CertificateInvalid[perm]`).
-- `construct.rule`: implemented for the three causal-set rules `{rel, refl_rel, refl_closure}` (see "v0.2 causal half" below); any other rule name is a FormatError.
-- Reserved slot names only within their own form: `R` in `order`, `P`/`S` in `conv_pair`. Binding one in that form's `let` is a format error; other forms bind them freely.
-- `order.expect`: reserved keys `R` (the order's relation), `tests` (certificate bit tests: n + n(n−1) + n³ reflexive, n + n³ strict, as tests/verify.py counts), `height`; any other key must be bound in `order.let`. No `checks` layer. Let-bound `order.expect` keys are not evaluated by this runner yet (SKIP).
-- `invariant` is always a list; every item is an inline object `{predicate, name?, over?}`. A non-list or a string item is a format error.
-- Entry and format-test `source`: a list of closed `{ref, where}` objects, not pairs.
-- `est` has no alias (schema-level: only `est_value`); nothing in the crate depends on the name.
-- Not ruled, accepted as is: `process.step` as `{map: {…}}` (lowered to the map) or a bare name→expr map; a named-rule step (`{rule…}` or a string) is SKIPped.
-- v0.2 format tests whose `expect_format_error` is jsonschema wording (e.g. "should not be valid under …") pass if the crate raises a FormatError; the differing text is printed as `TEXT`.
-
-## v0.2: construct detail paths and Est comparisons (`GRANUM_SPEC=0.2`; ADDENDUM current sha256 `4895271b6109b919e6b074223f6a191b9adc8e421d9f5c5dd6fc97583c8b26d2`, historic `ee415533d27c9b11e47974d19bd6ea17fba6ee34caa3c7dd486e980a3fb4ca57`, A1–A4.7)
-
-- **A1 paths (A4.6 as corrected at 15:30).** RT. Kinds are checked at every layer, innermost first. In v0.2 only a `KindMismatch` carries a path, written `<path>: <text>`. Paths follow A1 and the schema's `constructor_layer` pattern exactly: an inner layer is rooted at `construct` (`construct.to_strict.arg`, `construct.P.to_reflexive.arg`, `strict_form.construct.to_strict.arg`); a wrong kind at the outermost layer names the slot (`order.R`, `order.strict_form`, `conv_pair.P`, `conv_pair.S`). The slot-to-root mapping is `common::construct_root`. `CertificateInvalid` (for example `perm` from `perm2d`, or `refl`/`trans` when a slot is sealed) and every other non-mismatch error keep the bare spec 4.2 tag and carry no path; paths for those are deferred to v0.3.
-- **Comparing `expect_detail` (both runners, `common::detail_matches`).** For a `KindMismatch` whose `expect_detail` is in the A1 grammar (`<path> ": " <text>`, segments `[A-Za-z][A-Za-z0-9_]*`), only the path is compared. The comparison is exact and segment by segment, with no re-rooting, so `constructX` or `order.Rx` never match. The crate's own path must also fit the `constructor_layer` pattern (`common::is_layer_path`). The text is never compared. Every other case compares the bare detail tag (`perm`, `trans`, `undetermined`, …): every other code, a non-A1 `expect_detail`, and all legacy modes.
-- **Est comparisons** (`library::estcmp`, the single code path for exact values and estimates in both runners). Each side is a `Span` (centre c, squared half-width h²). Its fields are private, and every constructor checks h² ≥ 0 (`CertificateInvalid[est-bound]`). Bound forms (A4.2): an exact value has h² = 0; `half_width` h is converted exactly to h·h; `half_width_sq` is used as given; an interval [lo, hi] gives c = (lo+hi)/2 and h = (hi−lo)/2. The reported estimate r is never the centre of an interval. The test is A2's: `le` Holds iff d ≥ 0, a ≥ 0 and a² ≥ 4h1²h2², Fails iff `lt(r2, r1)` Holds; `lt` is the strict analogue and Fails iff `le(r2, r1)` Holds (A4.1, so exact `lt(1/2, 1/2)` Fails); `eq` Holds iff both h are 0 and the centres are equal, and Fails iff `lt` Holds either way.
-- **Undetermined (A4.5).** `Tri::holds()`. An Undetermined result used anywhere (compared with any expected value, or used in arithmetic) is `EstimateAsExact[undetermined]` (`ErrorCode::EstimateAsExact(Some(EstDetail::Undetermined))`; the reject tag `undetermined`). A certified False claimed true is an ordinary mismatch (CheckFailed). Other EstimateAsExact causes carry no detail.
-- **Certification only from the registry (A4.3, A4.7).** `library::estreg` is the estimator registry. A4.7 allows a fixed table in each checker for v0.2 (a registry file comes in v0.3), so it is a static table in the crate: entries `{name, params, value, half_width: None | HalfWidth | HalfWidthSq}`, not user-extensible. The only entry is `bernoulli` (param `r`, value r(1−r), a variance), with no certified half-width (A3), so any comparison on it is `EstimateAsExact`. The certificate is the sealed `RegCert`, which only the registry can create, so a bound written in a claim cannot certify. Runner side (both runners): `estimator(name, r)` must have exactly 2 arguments. The former crate-only third `h²` argument is a FormatError (A4.3; the expression grammar has no such argument). A Wildberger est literal's bound object is `{estimator, params}` only (schema `est_value`, `additionalProperties: false`), so a `half_width`/`half_width_sq` key there is a FormatError. Extra `params` are schema-valid and ignored: they never certify.
-- **Comparison vocabulary (A2, A4.4).** RT at the format layer, before anything is evaluated (`closed_objects` → `comparison_rules`). Each string field of the claim is parsed as an expression (free-text keys `expect_detail`, `expect_format_error`, `note(s)`, `title` are skipped). The following are FormatErrors: `ge`/`gt` (`ge is not a v0.2 built-in`); `est_le` (`est_le is retired in v0.2`); `le`/`lt`/`eq` with other than two arguments (`lt takes two arguments`); `estimator` with other than two. A string that does not parse falls back to a lexical scan for the `ge(`/`gt(`/`est_le(` names. The runners repeat the arity check as a backstop. Builtins in both runners: `le`, `lt`, `eq`. The Wildberger runner now takes v0.2 est literal inputs `{est, n, bound}` in `compute` (rational domains). A top-level `le`/`lt`/`eq` in a `let` gives a three-valued result. An Est used anywhere else is `EstimateAsExact`. A comparison nested inside another expression is SKIP. `GRANUM_SPEC=0.1`, v0.1.1 and `0.2-r1` are unchanged (`est_le` is still the builtin there, and ge/gt are unknown names).
-
-## v0.2 causal half (run (f))
-
-- `construct.rule` registry `{name: rel | refl_rel | refl_closure, n, pairs}` (causal-set constructor registry; unkinded): builds a raw Rel[n] (refl_closure = closure of refl_rel). A Rel fits either slot and is sealed there (POCert / SPOCert, so CertificateInvalid tags are unchanged); `to_strict` / `to_reflexive` of a Rel is KindMismatch (open v0.2 question). Unknown rule names are format errors.
-- `order.strict_form`: bare matrix or `{construct}` (both runners); its KindMismatch paths are `order.strict_form` (slot) and `strict_form.construct…` (layers), as in the schema pattern.
-- In a v0.2 `order` claim the sealed order is bound as `R` (v0.2 ruling). `conv_pair` checks the kinds of P and S before building either.
-- Est records `{est: {est, n, bound}, estimator}`; an estimator bound `{estimator, params}` is compared against the registry entry's value for those params (bernoulli: r(1−r), a variance; never a half-width). The former optional record field `half_width_sq` is gone (A4.3).
-
-## Pending v0.2 (not implemented in any mode)
-
-- Named-rule (growth) process steps (beyond the closed `construct.rule` set `{rel, refl_rel, refl_closure}`).
-- Several invariants on one state-box `exhaustive` (SKIP).
-- Exhaustive state-box `domain` required; one `claims_nonneg` per sos block.
-
-## v0.3 / v0.3.1 / v0.3.2: explicit symmetry, transport, abstraction, and hardening
-
-- **Site isolation & compile-time sealing.** CT sealing + RT checks. Site-anchored `Z`/`QtyRat` values check site before kind, grain, and width; cross-site combination is `UndeclaredSymmetry`. `Z::with_site`, `Z::with_kind`, `Z::retag_site_and_form`, `QtyRat::new`, and `EstimatorBound::new` are all crate-internal (`pub(crate)`), and `QtyRat` omits `PartialEq` in favor of fallible `eq_value`. Only `TransportCert::transport_quad` can retag a quadrance's site, form, and grain (enforcing site, form, and `from_grain`).
-- **Multiplication clears `Kind` (`RV-15`).** RT (documented rule). `Z::mul` multiplies grains and sets `Kind` to `None`, so multiplying two distinct kinds by unitless `1` yields unkinded values of the same grain. Preserving `Kind` under dimensionless `Grain::one()`, `Kind::None` scaling is tracked for `v0.4`.
-- **Sealed certificates.** CT sealing + RT verification. `SymCert`, `TransportCert`, `CongruenceCert`, and `CoarsenCert` have private fields and can only be built by their `verify` constructors, which run every check (including matrix shape before `det()`). For non-surjective projections, `CongruenceCert` assigns empty macro-classes a self-loop to keep the quotient machine total (`RV-37`), whereas `NondetQuotient` leaves empty classes with empty transition sets.
-- **No silent merging.** CT sealing + RT checks. `Plurality::new` rejects empty/whitespace and duplicate labels, `Plurality::combine_without_projection` always fails with `UndeclaredAbstraction`, and `Projection::apply_to(&Plurality)` groups labels into fibers. `LossyLedger` drops both fibers and `Projection` (retaining only `domain`, `codomain`, `counts`, and non-empty `dropped`). Whether a caller's `dropped` text honestly describes what was discarded is CONV.
-- **Constrained SOS soundness (`v0.3.1`).** RT. `mpoly::sos_check` takes `declared_nonneg` (populated from optional `assumptions_nonneg` in JSON `method: "sos"` claims, defaulting to empty), requires every `certificate.constraints` factor `g_j` to come from `declared_nonneg`, and checks denominators of `target`, `multiplier`, `multiplier_sos`, `squares`, and `constraints` against `declared_nonzero`.
-- **Checker routing, envelope & obligation hardening (`v0.3.2`).** RT (verified by `tests/review_cases/` `RV-01..RV-44` and `tests/compass/` `EX-01..EX-04`).
-  - Method-aware semantic routing inspects only claim-level structural keys and expression slots (never variable names or prose fields), `method: "all"` dispatches each child independently, and `causal::m_process` fails closed on algebraic map/conservation fields or claims with no checked obligation (`RV-02`, `RV-05`).
-  - Competing envelopes (`entry` alongside `check` or top-level `method`, or `entry` without `expect_format_error`) are rejected as `FormatError` (`RV-09`).
-  - `m_compute_typed` enforces active closed-width domain bounds (`Z[w]` / `N[w]`) at every intermediate arithmetic node (`RV-11`, `RV-14`); `m_process` always verifies `C(init) == base_value` even without `run` (`RV-42`); `causal::m_process` enforces `growth.delta = 1`, `run.steps == run.inputs.len()`, and `dynamics` when `run.expect.weight` is claimed (`RV-17..19`); vector comparisons preserve exact dimension while polynomials strip trailing zeros (`RV-22`, `RV-24`); `grid.claims_nonneg` requires a non-empty string array (`RV-28`); `nondet_quotient` validates supplied `observable` and `active` even when `expect.intervals` is omitted (`RV-35`).
-  - All published schemas (`schemas/envelope_and_algebra.schema.json` sha256 `6158b1a9...`, `schemas/causal.schema.json` sha256 `9882ef8b...`, `schemas/granum_v0.3.schema.json` sha256 `9cd318fa...`, `rust/schema_v0.1.1.json`) are strictly JSON-parsed in `cargo test`.
-- **Historic suites vs. current conformance.** `tests/wildberger_suite.json` (`0.1-draft`) and `tests/causal_sets/causal_set_suite.json` (`0.1.1-fix1`) are preserved as historic v0.1/v0.1.1 compatibility suites (42 of their 194 regular entries intentionally exercise legacy v0.1/v0.1.1 forms outside the v0.2 schema). Current v0.2/v0.3 conformance is enforced by `tests/audit_cases/` (`AU-01..AU-21`), `tests/review_cases/` (`RV-01..RV-44`), `tests/compass/` (`EX-01..EX-04`), `v03_symmetry_abstraction.rs`, and `v031_hardening.rs`. Migrating historic fixtures into a separate v0.2/v0.4 suite is deferred to `v0.4`.
-- **Deterministic `FormId`.** RT. SHA-256 over canonical form data; collision resistance rests on SHA-256 (standard cryptographic assumption, not proved by the kernel).
-- **Kind names & `v0.4` deferrals.** The v0.1/v0.2 JSON suites still name chromogeometry kinds (`Q_b`, ...); the v0.3 kernel represents quadrance kinds by `FormId`. An external `estreg` registry file (Addendum A3/A4.7), unifying `library::chromo` onto `Form`/`QtyRat`, consolidating the dual `algebra`/`causal` JSON checkers into a single validator, and revisiting dimensionless scalar scaling in `Z::mul` are explicitly deferred to `v0.4`.
+20. **Single versioned envelope, zero heuristic routing.** **RT.** `checker/mod.rs` accepts only strict RFC 8259 JSON objects with exact top-level keys `{"id", "spec", "check"}` (duplicate keys, invalid escapes/surrogates, float literals, trailing tokens, and nesting > 128 are rejected as `FormatError`). Dispatch is solely by `(spec, check.method)` — no variable-name or prose inspection.
+21. **Closed method objects.** **RT.** `checker/preservation.rs` and `checker/geometry.rs` validate every object against an explicit field allow-list, rejecting unexpected or missing keys as `FormatError`. `schemas/granum.schema.json` mirrors these closed objects and is strictly parsed during `cargo test`.
+22. **Top-level panic boundary.** **RT.** `granum_check` catches unexpected panics and reports `verdict: "internal_error"` (exit `4`) without crashing silently.

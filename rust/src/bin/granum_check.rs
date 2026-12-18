@@ -1,37 +1,29 @@
-//! `granum_check`: judge ONE suite claim (a single suite entry, JSON) with the
-//! `granum_kernel` v0.2/v0.3 rules and print exactly one line of JSON.
+//! `granum_check`: judge one versioned JSON claim (`spec: "0.4" | "0.5"`)
+//! with `granum_kernel` and print exactly one line of JSON.
 //!
-//! Usage: `granum_check [--suite wildberger|causal] [FILE|-]` (stdin when FILE is
-//! absent or `-`).
+//! Usage: `granum_check [FILE|-]` (reads from stdin when FILE is absent or `-`).
 //! Exit codes:
-//! - 0: judged (`pass`, `reject`, `undetermined`)
+//! - 0: judged (`pass` or `reject`)
 //! - 2: unparseable input or `format_error`
-//! - 3: `skip` (unsupported feature or only partially checked)
+//! - 3: `skip` (unsupported spec/method or work limit reached)
 //! - 4: `internal_error` (unexpected checker panic)
 #![forbid(unsafe_code)]
 #![allow(clippy::print_stdout)]
 
 use std::io::Read;
 
-use granum_kernel::checker::{judge_claim_text, Out, SuiteHalf};
+use granum_kernel::checker::{judge_with_report, Out};
 
-const USAGE: &str = "usage: granum_check [--suite wildberger|causal] [FILE|-]   (reads one suite entry JSON from FILE or stdin)";
+const USAGE: &str = "usage: granum_check [FILE|-]   (reads one JSON claim from FILE or stdin)";
 
 fn run() -> Out {
-    let mut half: Option<SuiteHalf> = None;
     let mut file: Option<String> = None;
-    let mut args = std::env::args().skip(1);
-    while let Some(a) = args.next() {
+    for a in std::env::args().skip(1) {
         match a.as_str() {
             "-h" | "--help" => {
                 println!("{USAGE}");
                 std::process::exit(0);
             }
-            "--suite" => match args.next().as_deref() {
-                Some("wildberger" | "algebra") => half = Some(SuiteHalf::Wildberger),
-                Some("causal") => half = Some(SuiteHalf::Causal),
-                other => return Out::new("format_error", format!("bad --suite value {other:?}; {USAGE}")),
-            },
             _ if a.starts_with('-') && a != "-" => {
                 return Out::new("format_error", format!("unknown option {a:?}; {USAGE}"));
             }
@@ -52,7 +44,7 @@ fn run() -> Out {
             Err(e) => return Out::new("format_error", format!("cannot read {p}: {e}")),
         },
     };
-    judge_claim_text(&text, half)
+    judge_with_report(&text).0
 }
 
 fn main() {
