@@ -4,13 +4,6 @@ Granum is a deterministic, zero-dependency Rust verification kernel and CLI (`gr
 
 It runs entirely on exact integers, reduced rationals, and finite certificates—no real numbers or floating-point arithmetic, no irrational square roots, and no completed infinities.
 
-### A concrete example (Rule 150 on an 8-cell ring)
-
-Take elementary cellular automaton Rule 150 on a periodic 8-cell ring (`256` states) and keep only the live-cell population (`0..8`):
-
-- Every starting configuration returns to itself after 4 ticks ($F^4 = I$ over $\mathbb{F}_2$). Asking `determines` whether initial population determines population at tick 4 returns **`pass`** ([examples/rule150_determines.json](examples/rule150_determines.json)).
-- Yet iterating the 1-step population-only transition relation for 4 ticks invents impossible outcomes (`1 → {1, 3, 5, 7}` instead of `{1}`). Asking `endpoints` returns **`reject`** with the canonical spurious history `[1, 3, 3, 3, 3]` and exact surviving fine-state counts `[8, 8, 8, 0, 0]`—pinpointing tick 3 as the exact step where no concrete ring state survives ([examples/rule150_endpoints.json](examples/rule150_endpoints.json)).
-
 ---
 
 ## Why Granum Exists
@@ -29,6 +22,15 @@ Granum focuses on **tracking silent assumptions**—making the simplifying assum
 - **Toggleable spaces to work in.** Rather than re-specifying a metric or geometry from scratch every time, Granum provides composable space presets (`euclidean_2d`, `euclidean_3d`, `red_2d`, `green_2d`, `hexagonal_2d`, `hyperbolic_3d`, `minkowski_1_1`, `minkowski_1_3`) with named stencils (`axial`, `hexagonal`), site replication, and per-site overrides—so you can switch between Euclidean, relativistic, anisotropic, or curved discrete settings cleanly while every assumption stays explicit.
 
 For the deeper foundational case—and a line-by-line technical analysis of why Granum is not built on Lean 4's kernel—see [WHY_NOT_LEAN.md](WHY_NOT_LEAN.md).
+
+---
+
+### A concrete example (Rule 150 on an 8-cell ring)
+
+Take elementary cellular automaton Rule 150 on a periodic 8-cell ring (`256` states) and keep only the live-cell population (`0..8`):
+
+- Every starting configuration returns to itself after 4 ticks ($F^4 = I$ over $\mathbb{F}_2$). Asking `determines` whether initial population determines population at tick 4 returns **`pass`** ([examples/rule150_determines.json](examples/rule150_determines.json)).
+- Yet iterating the 1-step population-only transition relation for 4 ticks invents impossible outcomes (`1 → {1, 3, 5, 7}` instead of `{1}`). Asking `endpoints` returns **`reject`** with the canonical spurious history `[1, 3, 3, 3, 3]` and exact surviving fine-state counts `[8, 8, 8, 0, 0]`—pinpointing tick 3 as the exact step where no concrete ring state survives.
 
 ---
 
