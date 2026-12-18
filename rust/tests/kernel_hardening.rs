@@ -212,3 +212,78 @@ fn chromo_order_process_abstraction_mpoly_and_dos_guards() {
     assert!(Est::new(Rat::ratio(1, 2).unwrap(), 10, b, "mm").is_ok());
     let _ = (Form::new, Grow { cap: 2, inv: GrowInvariants::default(), start: GrowState::empty() }, GrowInput::Stem(vec![]));
 }
+
+#[test]
+fn review_v051_library_semantics_r01_r02_r03_r04_r06_r08_r10() {
+    use granum_kernel::kernel::bigint::BigInt;
+    use granum_kernel::kernel::process::Process;
+    use granum_kernel::library::estcmp::{self, Span};
+    use granum_kernel::library::field::ExactField;
+
+    // R01: RatFn::eq_exact propagates Overflow instead of returning false, and
+    // structural reflexivity holds for H / (H*x + 1) with H = 10^180.
+    let h = BigInt::from_decimal(&format!("1{}", "0".repeat(180))).unwrap();
+    let h_rat = Rat::from_bigint(h);
+    let p_h = Poly::constant(h_rat);
+    let p_hx1 = Poly::var(&(), 0).unwrap().scale(&h_rat).unwrap().add(&Poly::constant(Rat::ONE)).unwrap();
+    let f = RatFn::ratio(p_h, p_hx1).unwrap();
+    assert!(f.eq_exact(&f).unwrap());
+    // Distinct non-identical fractions whose cross-product overflows must return Err(Overflow), never Ok(false).
+    let p_2h = Poly::constant(h_rat.add(h_rat).unwrap());
+    let p_2hx2 = Poly::var(&(), 0)
+        .unwrap()
+        .scale(&h_rat.add(h_rat).unwrap())
+        .unwrap()
+        .add(&Poly::constant(Rat::from_int(2)))
+        .unwrap();
+    let g = RatFn::ratio(p_2h, p_2hx2).unwrap();
+    assert_eq!(f.eq_exact(&g).unwrap_err().code, ErrorCode::Overflow);
+
+    // R02 / R11: GrowState::previous() preserves full predecessor counters and prior prefix.
+    let s3 = GrowState::from_pasts(vec![0, 1, 3]);
+    let s2 = s3.previous();
+    let g_inv = Grow {
+        cap: 5,
+        inv: GrowInvariants { order: true, new_maximal: true, old_unchanged: true, natural: true, w: true },
+        start: GrowState::empty(),
+    };
+    assert_eq!(s2.pasts, vec![0, 1]);
+    assert_eq!(s2.ea, 1);
+    assert_eq!(s2.eb, 0);
+    assert_eq!(s2.prev_pasts(), &[0]);
+    assert!(g_inv.invariant(&s2));
+
+    // R03 / R04: Dynamics rejects invalid probabilities (p = 2) and negative CSG couplings.
+    assert_eq!(
+        growth::measure(&Dynamics::Percolation(Rat::from_int(2)), 2).unwrap_err().code,
+        ErrorCode::NotInGrain
+    );
+    assert_eq!(
+        growth::measure(&Dynamics::Csg(vec![Rat::ONE, Rat::from_int(-2)]), 2).unwrap_err().code,
+        ErrorCode::NotInGrain
+    );
+
+    // R06: dimensionless unitless scaling & pow(1) preserve Kind (cannot bypass KindMismatch).
+    let path_p0 = Pt::new(SiteId(0), vec![Z::new(0, 8, px()).unwrap()]).unwrap();
+    let path_p1 = Pt::new(SiteId(0), vec![Z::new(2, 8, px()).unwrap()]).unwrap();
+    let axis = granum_kernel::kernel::measure::axis(0, &path_p0, &path_p1).unwrap();
+    let path_v = granum_kernel::kernel::measure::path(&path_p0, &path_p1).unwrap();
+    let one = Z::lit(1).unwrap();
+    assert_eq!(axis.mul(&one).unwrap().add(&path_v.mul(&one).unwrap()).unwrap_err().code, ErrorCode::KindMismatch);
+    assert_eq!(axis.pow(1).unwrap().add(&path_v.pow(1).unwrap()).unwrap_err().code, ErrorCode::KindMismatch);
+
+    // R08: bounded_live returns Overflow (exhausted cap) on Emit::Widen, not LivenessFails.
+    let g1 = Grow { cap: 1, inv: GrowInvariants::default(), start: GrowState::empty() };
+    let w_err = bounded_live(
+        &g1,
+        Some(3),
+        &[GrowInput::Stem(vec![]), GrowInput::Stem(vec![]), GrowInput::Stem(vec![])],
+        |s, _| s.k() == 2,
+    )
+    .unwrap_err();
+    assert_eq!(w_err.code, ErrorCode::Overflow);
+
+    // R10 / N01: exact-point Span comparison never overflows on 0 < 10^90.
+    let big90 = Rat::from_bigint(BigInt::from_decimal(&format!("1{}", "0".repeat(90))).unwrap());
+    assert_eq!(estcmp::lt(&Span::exact(Rat::ZERO), &Span::exact(big90)).unwrap(), granum_kernel::Tri::True);
+}

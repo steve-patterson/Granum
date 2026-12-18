@@ -460,7 +460,7 @@ pub fn check(c: &J) -> Result<Report, CheckErr> {
             for (i, item) in obs_arr.iter().enumerate() {
                 observe.push(req_i64(item, &format!("observe[{i}]"))?);
             }
-            preservation::check_machine_budget(n, m, proj.codomain(), inputs.len())
+            preservation::check_determines_budget(n, m, inputs.len())
                 .map_err(CheckErr::Skip)?;
             let mc = FiniteMachine::new(n, m, table)?;
             match preservation::determines(&mc, &proj, &inputs, &observe)? {
@@ -477,7 +477,7 @@ pub fn check(c: &J) -> Result<Report, CheckErr> {
             let (n, m, table) = parse_step_table(req(c, "step", "endpoints")?)?;
             let proj = parse_surjective_map(req(c, "map", "endpoints")?, n)?;
             let inputs = parse_inputs(req(c, "inputs", "endpoints")?, m)?;
-            preservation::check_machine_budget(n, m, proj.codomain(), inputs.len())
+            preservation::check_endpoints_budget(n, m, proj.codomain(), inputs.len())
                 .map_err(CheckErr::Skip)?;
             let mc = FiniteMachine::new(n, m, table)?;
             match preservation::endpoints(&mc, &proj, &inputs)? {
@@ -502,7 +502,7 @@ pub fn check(c: &J) -> Result<Report, CheckErr> {
             }
             let perm = Perm::new(perm_vec)
                 .map_err(|e| CheckErr::Format(FormatError::new(format!("invalid permutation: {e}"))))?;
-            preservation::check_machine_budget(n, m, 1, 1).map_err(CheckErr::Skip)?;
+            preservation::check_commutes_budget(n, m).map_err(CheckErr::Skip)?;
             let mc = FiniteMachine::new(n, m, table)?;
             match preservation::commutes(&mc, &perm)? {
                 Decision::Preserved(()) => Ok(Report::Commutes { holds: true, witness: None }),

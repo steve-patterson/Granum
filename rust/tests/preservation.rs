@@ -1,5 +1,5 @@
-//! Preservation contract tests (`v0.4` + `v0.5`), property tests, cross-release
-//! diagnosis, schema validation, and end-to-end `granum_check` CLI tests.
+//! Preservation contract tests (`spec: "0.5"`), property tests, cross-release
+//! diagnosis, Rule 150 ring example, schema validation, and CLI tests.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use std::collections::BTreeSet;
@@ -86,13 +86,8 @@ fn serialize_j(j: &J) -> String {
 }
 
 #[test]
-fn contract_v04_all_20_vectors_match() {
-    check_contract_file("tests/contract/v04.jsonl", 20);
-}
-
-#[test]
-fn contract_v05_all_22_vectors_match() {
-    check_contract_file("tests/contract/v05.jsonl", 22);
+fn contract_all_42_vectors_match() {
+    check_contract_file("tests/contract/vectors.jsonl", 42);
 }
 
 #[test]
@@ -289,23 +284,19 @@ fn schema_parses_strictly_and_edge_guards_work() {
     let schema = parse_json_strict(&schema_raw).unwrap();
     assert!(schema.get("$schema").is_some());
 
-    // Unsupported spec version -> skip (exit 3, report: null).
-    let bad_spec = r#"{"id":"S99","spec":"9.9","check":{"method":"determines"}}"#;
-    let (o, rep) = judge_with_report(bad_spec);
-    assert_eq!(o.verdict, "skip");
-    assert_eq!(o.exit_code(), 3);
-    assert!(rep.is_none());
-
-    // v0.5 method under spec 0.4 -> skip (exit 3).
-    let wrong_spec = r#"{"id":"S98","spec":"0.4","check":{"method":"commutes","step":[[0]],"permutation":[0]}}"#;
-    let o2 = judge_claim_text(wrong_spec);
-    assert_eq!(o2.verdict, "skip");
-    assert_eq!(o2.exit_code(), 3);
+    // Unsupported spec version (including retired "0.4") -> skip (exit 3, report: null).
+    for old_spec in ["9.9", "0.4"] {
+        let req = format!(r#"{{"id":"S99","spec":"{old_spec}","check":{{"method":"determines"}}}}"#);
+        let (o, rep) = judge_with_report(&req);
+        assert_eq!(o.verdict, "skip");
+        assert_eq!(o.exit_code(), 3);
+        assert!(rep.is_none());
+    }
 
     // Work limit exceeded (horizon > 4096) -> skip (exit 3).
     let big_inputs = vec!["0"; 5000].join(",");
     let huge = format!(
-        r#"{{"id":"W01","spec":"0.4","check":{{"method":"endpoints","step":[[0]],"map":[0],"inputs":[{big_inputs}]}}}}"#
+        r#"{{"id":"W01","spec":"0.5","check":{{"method":"endpoints","step":[[0]],"map":[0],"inputs":[{big_inputs}]}}}}"#
     );
     let o3 = judge_claim_text(&huge);
     assert_eq!(o3.verdict, "skip");
@@ -317,11 +308,11 @@ fn schema_parses_strictly_and_edge_guards_work() {
         "format_error"
     );
     assert_eq!(
-        judge_claim_text(r#"{"id":"D1","id":"D2","spec":"0.4","check":{"method":"endpoints","step":[[0]],"map":[0],"inputs":[]}}"#).verdict,
+        judge_claim_text(r#"{"id":"D1","id":"D2","spec":"0.5","check":{"method":"endpoints","step":[[0]],"map":[0],"inputs":[]}}"#).verdict,
         "format_error"
     );
     assert_eq!(
-        judge_claim_text(r#"{"id":"","spec":"0.4","check":{"method":"endpoints","step":[[0]],"map":[0],"inputs":[]}}"#).verdict,
+        judge_claim_text(r#"{"id":"","spec":"0.5","check":{"method":"endpoints","step":[[0]],"map":[0],"inputs":[]}}"#).verdict,
         "format_error"
     );
 
@@ -349,8 +340,8 @@ fn granum_check_cli_end_to_end() {
         (out.status.code().unwrap_or(-1), String::from_utf8(out.stdout).unwrap())
     };
 
-    // Valid v0.4 D01 request via stdin -> exit 0, verdict reject, typed witness in report.
-    let d01 = r#"{"id":"D01","spec":"0.4","check":{"method":"determines","step":[[1],[2],[3],[0]],"map":[0,1,2,1],"inputs":[0],"observe":[0,1,2,1]}}"#;
+    // Valid D01 request via stdin -> exit 0, verdict reject, typed witness in report.
+    let d01 = r#"{"id":"D01","spec":"0.5","check":{"method":"determines","step":[[1],[2],[3],[0]],"map":[0,1,2,1],"inputs":[0],"observe":[0,1,2,1]}}"#;
     let (code, stdout) = run_cli(&[], d01);
     assert_eq!(code, 0);
     let parsed = parse_json_strict(stdout.trim()).unwrap();
@@ -410,4 +401,94 @@ fn rescale_output_grain_chaining_predicates_and_symmetric_z_bounds() {
     );
     assert_eq!(ov128.verdict, "reject");
     assert_eq!(ov128.tag.as_deref(), Some("Overflow"));
+}
+
+#[test]
+fn review_v051_witness_ordering_budgets_and_rule150_examples() {
+    // W01: endpoints selects the lexicographically smallest entire path [0, 0, 0, 2]
+    // over any impossible endpoint (not endpoint-first [0, 0, 2, 1]).
+    let w01 = judge_claim_text(
+        r#"{"id":"W01","spec":"0.5","check":{"method":"endpoints","step":[[0],[0],[1],[2]],"map":[0,1,2,0],"inputs":[0,0,0]}}"#,
+    );
+    assert_eq!(w01.verdict, "reject");
+    let w01_rep = parse_json_strict(w01.report_json.as_deref().unwrap()).unwrap();
+    let w01_labels: Vec<i64> = w01_rep
+        .get("witness")
+        .unwrap()
+        .get("labels")
+        .unwrap()
+        .as_arr()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_i64().unwrap())
+        .collect();
+    assert_eq!(w01_labels, vec![0, 0, 0, 2]);
+
+    // W02: direct_support selects shortest 2-hop witness [0, 2, 3] (not 3-hop [0, 2, 3, 1]).
+    let mut r = Rel::identity(6);
+    r.insert(0, 1).unwrap();
+    r.insert(2, 3).unwrap();
+    r.insert(4, 5).unwrap();
+    let ord = Order::order(r).unwrap();
+    let pi = Projection::new(4, vec![0, 2, 2, 3, 3, 1]).unwrap();
+    match preservation::direct_support(&ord, &pi).unwrap() {
+        Decision::Refuted { witness, .. } => {
+            assert_eq!(witness.labels, vec![0, 2, 3]);
+            assert_eq!(witness.fine_edges, vec![[0, 1], [2, 3]]);
+        }
+        Decision::Preserved(_) => panic!("expected Refuted for W02"),
+    }
+
+    // B06: determines with n = k = h = 128, m = 1 does NOT incur k^2 * h quotient penalty.
+    let n = 128usize;
+    let step: Vec<Vec<usize>> = (0..n).map(|i| vec![i]).collect();
+    let map: Vec<usize> = (0..n).collect();
+    let inputs = vec![0usize; 128];
+    let obs = vec![0i64; n];
+    let mc = FiniteMachine::new(n, 1, step).unwrap();
+    let proj = Projection::new(n, map).unwrap();
+    assert!(preservation::determines(&mc, &proj, &inputs, &obs).unwrap().holds());
+
+    // R07: public Rust preservation::rescale enforces MAX_SAMPLES directly (4097 -> Err(Overflow)).
+    let too_many = vec![0i64; preservation::limits::MAX_SAMPLES + 1];
+    assert_eq!(
+        preservation::rescale(&Grain::unit("px").unwrap(), 2, 4, &too_many, CountPred::Even)
+            .unwrap_err()
+            .code,
+        ErrorCode::Overflow
+    );
+
+    // Reproducible Rule 150 eight-cell ring examples: determines passes, endpoints refutes
+    // with canonical spurious history [1, 3, 3, 3, 3] whose survivors drop to [] at tick 3.
+    let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+    let det_raw = std::fs::read_to_string(root.join("examples/rule150_determines.json")).unwrap();
+    let det_out = judge_claim_text(&det_raw);
+    assert_eq!(det_out.verdict, "pass");
+
+    let end_raw = std::fs::read_to_string(root.join("examples/rule150_endpoints.json")).unwrap();
+    let end_out = judge_claim_text(&end_raw);
+    assert_eq!(end_out.verdict, "reject");
+    let end_rep = parse_json_strict(end_out.report_json.as_deref().unwrap()).unwrap();
+    let r150_labels: Vec<i64> = end_rep
+        .get("witness")
+        .unwrap()
+        .get("labels")
+        .unwrap()
+        .as_arr()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_i64().unwrap())
+        .collect();
+    assert_eq!(r150_labels, vec![1, 3, 3, 3, 3]);
+    let r150_surv_lens: Vec<usize> = end_rep
+        .get("witness")
+        .unwrap()
+        .get("survivors")
+        .unwrap()
+        .as_arr()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_arr().unwrap().len())
+        .collect();
+    assert_eq!(r150_surv_lens, vec![8, 8, 8, 0, 0]);
 }

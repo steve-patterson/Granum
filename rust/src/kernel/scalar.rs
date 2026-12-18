@@ -252,8 +252,9 @@ impl Z {
         Z { v: self.v.checked_neg().unwrap_or(0), w: self.w, grain: self.grain.clone(), kind: self.kind, site: self.site }
     }
 
-    /// `a × b : Z[w1+w2]@(g1·g2)`; kind is dropped, while site locality is preserved
-    /// (and cross-site products fail closed with `UndeclaredSymmetry`).
+    /// `a × b : Z[w1+w2]@(g1·g2)`; preserves `Kind` when scaling by a dimensionless
+    /// (`Grain::one()`), unkinded, site-free scalar and drops `Kind` otherwise.
+    /// Site locality is preserved (cross-site products fail with `UndeclaredSymmetry`).
     pub fn mul(&self, o: &Z) -> KResult<Z> {
         if let (Some(s1), Some(s2)) = (self.site, o.site) {
             if s1 != s2 {
@@ -265,7 +266,15 @@ impl Z {
         }
         let w = result_width(self.w.checked_add(o.w), "mul")?;
         let v = self.v.checked_mul(o.v).ok_or_else(|| overflow("mul"))?;
-        Ok(Z { v, w, grain: self.grain.mul(&o.grain)?, kind: Kind::None, site: self.site.or(o.site) })
+        let unit = Grain::one();
+        let kind = if self.kind == Kind::None && self.grain == unit && self.site.is_none() {
+            o.kind
+        } else if o.kind == Kind::None && o.grain == unit && o.site.is_none() {
+            self.kind
+        } else {
+            Kind::None
+        };
+        Ok(Z { v, w, grain: self.grain.mul(&o.grain)?, kind, site: self.site.or(o.site) })
     }
 
     /// `t × a : Z[w]@g`.
@@ -277,10 +286,13 @@ impl Z {
         }
     }
 
-    /// `a ^ k : Z[k·w]@g^k` (`k ≥ 1`); `a ^ 0 = 1 : Z[2]@1`.
+    /// `a ^ k : Z[k·w]@g^k` (`k ≥ 1`); `a ^ 0 = 1 : Z[2]@1`; `a ^ 1 = a` (preserving kind).
     pub fn pow(&self, k: u32) -> KResult<Z> {
         if k == 0 {
             return Z::new(1, 2, Grain::one());
+        }
+        if k == 1 {
+            return Ok(self.clone());
         }
         let mut acc = self.clone().with_kind(Kind::None);
         for _ in 1..k {

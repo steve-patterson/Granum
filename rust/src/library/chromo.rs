@@ -106,7 +106,7 @@ fn check_symmetric_matrix<F: ExactField>(m: &[Vec<F>], dim: usize) -> KResult<()
             let Some(mji) = m.get(j).and_then(|r| r.get(i)) else {
                 return err(ErrorCode::WidthMismatch, "matrix index out of range");
             };
-            if !mij.eq_exact(mji) {
+            if !mij.eq_exact(mji)? {
                 return err(
                     ErrorCode::NotCanonical,
                     format!("matrix form is not symmetric at ({i},{j})"),

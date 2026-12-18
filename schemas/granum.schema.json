@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:granum:v0.5:request",
-  "title": "Granum Request Schema (v0.4 / v0.5)",
-  "description": "Single strictly versioned claim format: top-level {id, spec, check} with no legacy envelopes.",
+  "title": "Granum Request Schema (spec 0.5)",
+  "description": "Single strictly versioned claim format: top-level {id, spec: '0.5', check} with closed per-variant schemas.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -16,10 +16,7 @@
       "minLength": 1
     },
     "spec": {
-      "enum": [
-        "0.4",
-        "0.5"
-      ]
+      "const": "0.5"
     },
     "check": {
       "oneOf": [
@@ -43,6 +40,11 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 4294967295
+    },
+    "u64_pos": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 18446744073709551615
     },
     "i64": {
       "type": "integer",
@@ -88,10 +90,6 @@
         }
       ]
     },
-    "grain_unit": {
-      "type": "string",
-      "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
-    },
     "grain": {
       "type": "string",
       "minLength": 1
@@ -99,14 +97,14 @@
     "rational": {
       "oneOf": [
         { "type": "integer" },
-        { "type": "string", "pattern": "^-?[0-9]+(/[0-9]+)?$" }
+        { "type": "string", "pattern": "^-?[0-9]+(/[1-9][0-9]*)?$" }
       ]
     },
     "grained_rational": {
       "oneOf": [
         { "const": 0 },
         { "const": "0" },
-        { "type": "string", "pattern": "^-?[0-9]+(/[0-9]+)?@[A-Za-z0-9_*/^.-]+$" },
+        { "type": "string", "pattern": "^-?[0-9]+(/[1-9][0-9]*)?@[A-Za-z0-9_*/^.-]+$" },
         {
           "type": "object",
           "additionalProperties": false,
@@ -230,6 +228,31 @@
         }
       ]
     },
+    "projection": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["codomain", "map", "mode"],
+          "properties": {
+            "codomain": { "type": "integer", "minimum": 1, "maximum": 256 },
+            "map": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/u32" } },
+            "mode": { "const": "recoverable" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["codomain", "map", "mode"],
+          "properties": {
+            "codomain": { "type": "integer", "minimum": 1, "maximum": 256 },
+            "map": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/u32" } },
+            "mode": { "const": "lossy" },
+            "dropped": { "type": "string" }
+          }
+        }
+      ]
+    },
     "claim_determines": {
       "type": "object",
       "additionalProperties": false,
@@ -293,7 +316,7 @@
       "properties": {
         "method": { "const": "rescale" },
         "grain": { "$ref": "#/$defs/grain" },
-        "divisor": { "type": "integer", "minimum": 1 },
+        "divisor": { "$ref": "#/$defs/u64_pos" },
         "bits": {
           "type": "integer",
           "minimum": 1,
@@ -311,15 +334,15 @@
       "properties": {
         "method": { "const": "symmetry" },
         "space": { "$ref": "#/$defs/space" },
-        "site": { "type": "integer", "minimum": 0 },
+        "site": { "$ref": "#/$defs/u32" },
         "kind": { "enum": ["lattice", "rational"] },
         "generators": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/grained_matrix" } },
         "expect": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "group_order": { "type": "integer", "minimum": 1 },
-            "regrain_factor": { "type": "integer", "minimum": 1 }
+            "group_order": { "$ref": "#/$defs/u64_pos" },
+            "regrain_factor": { "$ref": "#/$defs/u64_pos" }
           }
         }
       }
@@ -339,8 +362,8 @@
             "additionalProperties": false,
             "required": ["from", "to", "map"],
             "properties": {
-              "from": { "type": "integer", "minimum": 0 },
-              "to": { "type": "integer", "minimum": 0 },
+              "from": { "$ref": "#/$defs/u32" },
+              "to": { "$ref": "#/$defs/u32" },
               "map": { "$ref": "#/$defs/grained_matrix" }
             }
           }
@@ -356,24 +379,206 @@
       }
     },
     "claim_abstraction": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["method", "target"],
-      "properties": {
-        "method": { "const": "abstraction" },
-        "projection": {
+      "oneOf": [
+        {
           "type": "object",
           "additionalProperties": false,
-          "required": ["codomain", "map", "mode"],
+          "required": ["method", "projection", "target"],
           "properties": {
-            "codomain": { "type": "integer", "minimum": 1 },
-            "map": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 0 } },
-            "mode": { "enum": ["recoverable", "lossy"] },
-            "dropped": { "type": "string" }
+            "method": { "const": "abstraction" },
+            "projection": { "$ref": "#/$defs/projection" },
+            "target": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "step"],
+              "properties": {
+                "kind": { "const": "congruence" },
+                "step": { "$ref": "#/$defs/step_table" },
+                "expect": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "quotient_step": { "$ref": "#/$defs/step_table" }
+                  }
+                }
+              }
+            }
           }
         },
-        "target": { "type": "object" }
-      }
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "projection", "target"],
+          "properties": {
+            "method": { "const": "abstraction" },
+            "projection": { "$ref": "#/$defs/projection" },
+            "target": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "step"],
+              "properties": {
+                "kind": { "const": "nondet_quotient" },
+                "step": { "$ref": "#/$defs/step_table" },
+                "observable": { "type": "array", "items": { "$ref": "#/$defs/rational" } },
+                "active": {
+                  "type": "array",
+                  "items": { "type": "array", "items": { "$ref": "#/$defs/u32" } }
+                },
+                "expect": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "transitions": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": { "type": "array", "items": { "$ref": "#/$defs/u32" } }
+                      }
+                    },
+                    "intervals": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": { "$ref": "#/$defs/rational" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "projection", "target"],
+          "properties": {
+            "method": { "const": "abstraction" },
+            "projection": { "$ref": "#/$defs/projection" },
+            "target": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "mode", "order"],
+              "properties": {
+                "kind": { "const": "coarsen_order" },
+                "mode": { "const": "volume_only" },
+                "order": { "$ref": "#/$defs/bit_matrix" },
+                "expect": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "counts": { "type": "array", "items": { "$ref": "#/$defs/u32" } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "projection", "target"],
+          "properties": {
+            "method": { "const": "abstraction" },
+            "projection": { "$ref": "#/$defs/projection" },
+            "target": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "mode", "order"],
+              "properties": {
+                "kind": { "const": "coarsen_order" },
+                "mode": { "enum": ["weak_acyclic", "strong_congruent"] },
+                "order": { "$ref": "#/$defs/bit_matrix" },
+                "expect": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "quotient_order": { "$ref": "#/$defs/bit_matrix" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "target"],
+          "properties": {
+            "method": { "const": "abstraction" },
+            "target": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "mode", "order", "inclusion"],
+              "properties": {
+                "kind": { "const": "coarsen_order" },
+                "mode": { "const": "decimate" },
+                "order": { "$ref": "#/$defs/bit_matrix" },
+                "inclusion": { "type": "array", "items": { "$ref": "#/$defs/u32" } },
+                "expect": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "quotient_order": { "$ref": "#/$defs/bit_matrix" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "target"],
+          "properties": {
+            "method": { "const": "abstraction" },
+            "target": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "order", "event"],
+              "properties": {
+                "kind": { "const": "alexandrov_profile" },
+                "order": { "$ref": "#/$defs/bit_matrix" },
+                "event": { "$ref": "#/$defs/u32" },
+                "expect": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "past_profile": { "type": "array", "items": { "$ref": "#/$defs/u32" } },
+                    "future_profile": { "type": "array", "items": { "$ref": "#/$defs/u32" } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "target"],
+          "properties": {
+            "method": { "const": "abstraction" },
+            "target": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "adjacency", "generators"],
+              "properties": {
+                "kind": { "const": "vertex_transitive" },
+                "adjacency": {
+                  "type": "array",
+                  "items": { "type": "array", "items": { "$ref": "#/$defs/u32" } }
+                },
+                "generators": {
+                  "type": "array",
+                  "items": { "type": "array", "items": { "$ref": "#/$defs/u32" } }
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "est_operand": {
       "oneOf": [
@@ -391,7 +596,7 @@
           "required": ["value", "n", "interval"],
           "properties": {
             "value": { "$ref": "#/$defs/rational" },
-            "n": { "type": "integer", "minimum": 1 },
+            "n": { "$ref": "#/$defs/u64_pos" },
             "interval": {
               "type": "array",
               "minItems": 2,
@@ -407,7 +612,7 @@
           "required": ["value", "n", "estimator", "params"],
           "properties": {
             "value": { "$ref": "#/$defs/rational" },
-            "n": { "type": "integer", "minimum": 1 },
+            "n": { "$ref": "#/$defs/u64_pos" },
             "estimator": { "type": "string", "minLength": 1 },
             "params": {
               "type": "array",
@@ -443,13 +648,13 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "height": { "type": "integer", "minimum": 0 },
-            "width": { "type": "integer", "minimum": 0 },
-            "links": { "type": "integer", "minimum": 0 },
-            "bd_action": { "type": "integer" },
-            "linear_extensions": { "type": "integer", "minimum": 0 },
-            "max_antichains": { "type": "integer", "minimum": 0 },
-            "automorphisms": { "type": "integer", "minimum": 0 },
+            "height": { "$ref": "#/$defs/u32" },
+            "width": { "$ref": "#/$defs/u32" },
+            "links": { "$ref": "#/$defs/u32" },
+            "bd_action": { "$ref": "#/$defs/i64" },
+            "linear_extensions": { "$ref": "#/$defs/u64_pos" },
+            "max_antichains": { "$ref": "#/$defs/u64_pos" },
+            "automorphisms": { "$ref": "#/$defs/u64_pos" },
             "ordering_fraction": { "$ref": "#/$defs/rational" }
           }
         }

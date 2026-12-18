@@ -87,12 +87,18 @@ fn parts(a: &Span, b: &Span) -> KResult<(Rat, Rat, Rat)> {
 
 /// `a ≤ b` certified over both spans.
 fn le_cert(a: &Span, b: &Span) -> KResult<bool> {
+    if a.h2 == Rat::ZERO && b.h2 == Rat::ZERO {
+        return Ok(a.c <= b.c);
+    }
     let (d, aa, four) = parts(a, b)?;
     Ok(d >= Rat::ZERO && aa >= Rat::ZERO && aa.mul(aa)? >= four)
 }
 
 /// `a < b` certified over both spans.
 fn lt_cert(a: &Span, b: &Span) -> KResult<bool> {
+    if a.h2 == Rat::ZERO && b.h2 == Rat::ZERO {
+        return Ok(a.c < b.c);
+    }
     let (d, aa, four) = parts(a, b)?;
     Ok(d > Rat::ZERO && aa > Rat::ZERO && aa.mul(aa)? > four)
 }

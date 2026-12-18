@@ -94,12 +94,12 @@ Reading Lean's kernel highlights a clear structural lesson: most of its ~8,400 l
 
 Drop that apparatus and build directly around finite types, declared grains and widths, measure kinds, quantifier-free finitary algebra, native exact integers/rationals/bit-matrices, and explicit finite certificates, and the **target architecture** is a compact, uniform trusted kernel (under ~3,000 lines) that is faithful to the mathematics by construction.
 
-We want to be completely transparent about where the current `v0.5.0` prototype stands relative to that target:
+We want to be completely transparent about where the current `v0.5.1` prototype stands relative to that target (physical lines across `rust/src/`, including inline tests and comments):
 
-- **Core kernel primitives (`rust/src/kernel/`):** `4,906` lines of zero-dependency, `#![forbid(unsafe_code)]`, float-free Rust (including our stack-allocated 1024-bit finite `BigInt`).
-- **Exact math, preservation & certificate library (`rust/src/library/`):** `6,643` lines (`4,563` lines called by `granum_check` + `2,080` lines of Rust-only library modules `mpoly`, `poly`, `growth`, `primes`, `zmod`, `field`).
-- **Single strict JSON claim checker & CLI (`rust/src/checker/`, `format.rs`, `lib.rs`, `granum_check.rs`):** `2,849` lines.
-- **Full crate TCB today:** **`14,398` lines** (`12,318` lines on the active `granum_check` path).
+- **Core kernel primitives (`rust/src/kernel/`):** `4,921` lines of zero-dependency, `#![forbid(unsafe_code)]`, float-free Rust (including our stack-allocated 1024-bit finite `BigInt`).
+- **Exact math, preservation & certificate library (`rust/src/library/`):** `6,714` lines (conclusion preservation analyses, symmetry & transport, finite abstraction, `Rat`, `ExactField`, multivariate polynomials & SOS checking, chromogeometry, finite orders, causal-set growth, `Est` registry & comparisons).
+- **Single strict JSON claim checker & CLI (`rust/src/checker/`, `format.rs`, `lib.rs`, `bin/granum_check.rs`):** `3,018` lines.
+- **Total `rust/src/` today:** **`14,653` lines.**
 
 Right now, `granum_check` is a closed-menu certificate and preservation verifier whose end-to-end TCB is larger than Lean's C++ kernel because domains like preservation analyses, causal sets, chromogeometry, and `Est` comparisons are implemented as Rust modules rather than user-defined Granum libraries. Moving toward the smaller, uniform target kernel requires implementing a static elaborator for a `fold`-only total core language and quantifier-free induction, so those domains move *above* the trusted kernel as ordinary library code.
 

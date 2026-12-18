@@ -30,7 +30,7 @@ pub enum ErrorCode {
     /// A certificate was rejected. The detail is **required** (spec ruling) and
     /// names the failing part.
     CertificateInvalid(CertDetail),
-    /// A literal is not in canonical form (e.g. residue ≥ p in F[p]).
+    /// A literal is not in canonical form (e.g. residue ≥ p in `F[p]`).
     NotCanonical,
     /// Operands of `+`, `−`, `≤`, `=` have different grains.
     GrainMismatch,
@@ -120,7 +120,7 @@ pub enum CertDetail {
     /// `ident`: the polynomial identity inside a certificate does not hold.
     Ident,
     /// `grid`: a bounded universal (grid) check fails: a counterexample, or the
-    /// (checked, skipped) counts differ (also F[p] "no factor" primality).
+    /// (checked, skipped) counts differ (also `F[p]` "no factor" primality).
     Grid,
     /// `sym-form`: generator fails `det(R) != 0`, `|det(R)| = 1` (lattice), grain check, or `R^T M R = M`.
     SymForm,

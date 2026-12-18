@@ -1,6 +1,6 @@
-//! Unified, strictly versioned JSON claim checker for Granum (`spec: "0.4" | "0.5"`).
+//! Unified, strictly versioned JSON claim checker for Granum (`spec: "0.5"`).
 //!
-//! Every request has the exact top-level shape `{"id": "...", "spec": "0.4" | "0.5", "check": {...}}`
+//! Every request has the exact top-level shape `{"id": "...", "spec": "0.5", "check": {...}}`
 //! and produces one single-line JSON verdict (`pass`, `reject`, `undetermined`, `skip`,
 //! `format_error`, or `internal_error`) with an optional typed [`Report`].
 
@@ -15,8 +15,11 @@ use crate::{FormatError, KernelError};
 use json::{json_string, no_floats, parse_json_strict, J};
 use preservation::{CheckErr, Report};
 
+/// Single accepted request spec version.
+pub const SPEC_VERSION: &str = "0.5";
+
 /// Kernel version tag emitted in CLI verdicts.
-pub const KERNEL_VERSION: &str = "granum v0.5.0";
+pub const KERNEL_VERSION: &str = "granum v0.5.1";
 
 /// Single-line verdict returned by [`judge_claim_text`] and [`judge_with_report`].
 #[derive(Debug, Clone)]
@@ -154,13 +157,12 @@ fn judge_inner(root: &J) -> (Out, Option<Report>) {
         );
     };
 
-    if !matches!(spec, "0.4" | "0.5") {
+    if spec != SPEC_VERSION {
         return with_id(Out::new("skip", format!("unsupported spec version '{spec}'")), None);
     }
 
-    match (spec, method) {
-        ("0.4" | "0.5", "determines" | "endpoints")
-        | ("0.5", "commutes" | "direct_support" | "truncate" | "rescale") => {
+    match method {
+        "determines" | "endpoints" | "commutes" | "direct_support" | "truncate" | "rescale" => {
             match preservation::check(check_obj) {
                 Ok(rep) => {
                     let holds = rep.holds();
@@ -183,7 +185,7 @@ fn judge_inner(root: &J) -> (Out, Option<Report>) {
                 Err(CheckErr::Skip(why)) => with_id(Out::new("skip", why), None),
             }
         }
-        ("0.5", "estimate" | "order" | "chromo") => match discrete::check(check_obj) {
+        "estimate" | "order" | "chromo" => match discrete::check(check_obj) {
             Ok(ok) => {
                 let mut o = Out::new(ok.verdict, ok.reason);
                 o.report_json = Some(ok.report_json);
@@ -193,13 +195,14 @@ fn judge_inner(root: &J) -> (Out, Option<Report>) {
             Err(discrete::DiscreteErr::Kernel(e)) => with_id(kernel_out(&e), None),
             Err(discrete::DiscreteErr::Skip(why)) => with_id(Out::new("skip", why), None),
         },
-        ("0.4" | "0.5", "symmetry" | "transport" | "abstraction") => match geometry::check(check_obj) {
+        "symmetry" | "transport" | "abstraction" => match geometry::check(check_obj) {
             Ok(()) => with_id(Out::new("pass", "claim verified exactly by the kernel"), None),
             Err(geometry::GeomErr::Format(f)) => with_id(format_out(&f), None),
             Err(geometry::GeomErr::Kernel(e)) => with_id(kernel_out(&e), None),
             Err(geometry::GeomErr::Mismatch(m)) => {
                 with_id(Out::new("reject", format!("the kernel's exact result differs from the claim: {m}")), None)
             }
+            Err(geometry::GeomErr::Skip(why)) => with_id(Out::new("skip", why), None),
         },
         _ => with_id(
             Out::new("skip", format!("method '{method}' is not supported under spec '{spec}'")),
@@ -211,11 +214,18 @@ fn judge_inner(root: &J) -> (Out, Option<Report>) {
 /// Judge a single JSON request and return both the CLI [`Out`] record and any
 /// typed preservation [`Report`].
 pub fn judge_with_report(text: &str) -> (Out, Option<Report>) {
-    let parsed = match parse_json_strict(text) {
-        Ok(v) => v,
-        Err(msg) => return (Out::new("format_error", format!("input is not valid JSON: {msg}")), None),
-    };
-    let res = catch_unwind(AssertUnwindSafe(|| judge_inner(&parsed)));
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        let parsed = match parse_json_strict(text) {
+            Ok(v) => v,
+            Err(msg) => {
+                return (
+                    Out::new("format_error", format!("input is not valid JSON: {msg}")),
+                    None,
+                );
+            }
+        };
+        judge_inner(&parsed)
+    }));
     res.unwrap_or_else(|p| {
         (
             Out::new("internal_error", format!("internal checker panic: {}", panic_text(p.as_ref()))),

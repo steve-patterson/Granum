@@ -90,10 +90,14 @@ fn big(s: &str) -> R<BigInt> {
 fn rat_str(s: &str) -> R<Rat> {
     let t = s.trim();
     if let Some((a, b)) = t.split_once('/') {
+        let b_trim = b.trim();
+        if b_trim.starts_with(['+', '-']) {
+            return fmt_err(format!("invalid rational '{s}': denominator must be positive"));
+        }
         let num = big(a.trim())?;
-        let den = big(b.trim())?;
-        if den.is_zero() {
-            return fmt_err(format!("invalid rational '{s}': zero denominator"));
+        let den = big(b_trim)?;
+        if den.is_zero() || den.is_neg() {
+            return fmt_err(format!("invalid rational '{s}': denominator must be positive"));
         }
         Ok(Rat::ratio_big(num, den)?)
     } else {
@@ -257,6 +261,9 @@ fn check_estimate(c: &J) -> R<DiscreteOk> {
 fn parse_bit_matrix(j: &J, ctx: &str) -> R<Rel> {
     let rows = arr(j, ctx)?;
     let n = rows.len();
+    if n == 0 {
+        return fmt_err(format!("{ctx} must be non-empty (n >= 1)"));
+    }
     if n > MAX_ORDER_N {
         return Err(DiscreteErr::Skip(format!("order size {n} exceeds work budget {MAX_ORDER_N}")));
     }
@@ -277,6 +284,68 @@ fn parse_bit_matrix(j: &J, ctx: &str) -> R<Rel> {
     Ok(r)
 }
 
+struct OrderExpect {
+    height: Option<u128>,
+    width: Option<u128>,
+    links: Option<u128>,
+    bd_action: Option<i128>,
+    linear_extensions: Option<u128>,
+    max_antichains: Option<u128>,
+    automorphisms: Option<u128>,
+    ordering_fraction: Option<Rat>,
+}
+
+fn parse_order_expect(ej: &J) -> R<OrderExpect> {
+    closed(
+        ej,
+        &[
+            "height",
+            "width",
+            "links",
+            "bd_action",
+            "linear_extensions",
+            "max_antichains",
+            "automorphisms",
+            "ordering_fraction",
+        ],
+        "order.expect",
+    )?;
+    Ok(OrderExpect {
+        height: match ej.get("height") {
+            Some(v) => Some(u128_nonneg(v, "order.expect.height")?),
+            None => None,
+        },
+        width: match ej.get("width") {
+            Some(v) => Some(u128_nonneg(v, "order.expect.width")?),
+            None => None,
+        },
+        links: match ej.get("links") {
+            Some(v) => Some(u128_nonneg(v, "order.expect.links")?),
+            None => None,
+        },
+        bd_action: match ej.get("bd_action") {
+            Some(v) => Some(i128_int(v, "order.expect.bd_action")?),
+            None => None,
+        },
+        linear_extensions: match ej.get("linear_extensions") {
+            Some(v) => Some(u128_nonneg(v, "order.expect.linear_extensions")?),
+            None => None,
+        },
+        max_antichains: match ej.get("max_antichains") {
+            Some(v) => Some(u128_nonneg(v, "order.expect.max_antichains")?),
+            None => None,
+        },
+        automorphisms: match ej.get("automorphisms") {
+            Some(v) => Some(u128_nonneg(v, "order.expect.automorphisms")?),
+            None => None,
+        },
+        ordering_fraction: match ej.get("ordering_fraction") {
+            Some(v) => Some(rat(v, "order.expect.ordering_fraction")?),
+            None => None,
+        },
+    })
+}
+
 fn check_order(c: &J) -> R<DiscreteOk> {
     closed(c, &["method", "kind", "matrix", "expect"], "order")?;
     let kind = match c.get("kind") {
@@ -286,32 +355,21 @@ fn check_order(c: &J) -> R<DiscreteOk> {
     if !matches!(kind, "reflexive" | "strict") {
         return fmt_err(format!("order.kind must be 'reflexive' or 'strict' (got '{kind}')"));
     }
+    // Decode the complete expect object BEFORE checking budgets or sealing the relation.
+    let exp = match c.get("expect") {
+        Some(ej) => Some(parse_order_expect(ej)?),
+        None => None,
+    };
     let rel = parse_bit_matrix(req(c, "matrix", "order")?, "order.matrix")?;
     let n = rel.n();
 
-    // Validate expect shape and check exponential work budgets BEFORE sealing/enumerating.
-    let exp = c.get("expect");
-    if let Some(ej) = exp {
-        closed(
-            ej,
-            &[
-                "height",
-                "width",
-                "links",
-                "bd_action",
-                "linear_extensions",
-                "max_antichains",
-                "automorphisms",
-                "ordering_fraction",
-            ],
-            "order.expect",
-        )?;
-        if (ej.get("linear_extensions").is_some() || ej.get("max_antichains").is_some()) && n > MAX_SUBSET_N {
+    if let Some(ref e) = exp {
+        if (e.linear_extensions.is_some() || e.max_antichains.is_some()) && n > MAX_SUBSET_N {
             return Err(DiscreteErr::Skip(format!(
                 "order subset enumeration for n={n} exceeds work budget {MAX_SUBSET_N}"
             )));
         }
-        if ej.get("automorphisms").is_some() && n > MAX_PERM_N {
+        if e.automorphisms.is_some() && n > MAX_PERM_N {
             return Err(DiscreteErr::Skip(format!(
                 "order automorphism enumeration for n={n} exceeds work budget {MAX_PERM_N}"
             )));
@@ -328,22 +386,22 @@ fn check_order(c: &J) -> R<DiscreteOk> {
     let width = orders::width(&po);
     let links = orders::links(&po)?.len();
     let bd_action = orders::bd_action(&po)?;
-    let linext = if exp.and_then(|e| e.get("linear_extensions")).is_some() {
+    let linext = if exp.as_ref().is_some_and(|e| e.linear_extensions.is_some()) {
         Some(orders::n_linext(&po)?)
     } else {
         None
     };
-    let max_ac = if exp.and_then(|e| e.get("max_antichains")).is_some() {
+    let max_ac = if exp.as_ref().is_some_and(|e| e.max_antichains.is_some()) {
         Some(orders::max_antichains(&po)?.len())
     } else {
         None
     };
-    let auts = if exp.and_then(|e| e.get("automorphisms")).is_some() {
+    let auts = if exp.as_ref().is_some_and(|e| e.automorphisms.is_some()) {
         Some(orders::aut_count(&po)?)
     } else {
         None
     };
-    let ord_frac = if exp.and_then(|e| e.get("ordering_fraction")).is_some() {
+    let ord_frac = if exp.as_ref().is_some_and(|e| e.ordering_fraction.is_some()) {
         Some(orders::ordering_fraction(&po)?)
     } else {
         None
@@ -372,9 +430,8 @@ fn check_order(c: &J) -> R<DiscreteOk> {
     }
     let report_json = format!("{{{}}}", fields.join(","));
 
-    if let Some(ej) = exp {
-        if let Some(eh) = ej.get("height") {
-            let want = u128_nonneg(eh, "order.expect.height")?;
+    if let Some(e) = exp {
+        if let Some(want) = e.height {
             if height != want {
                 return Ok(DiscreteOk {
                     verdict: "reject",
@@ -383,8 +440,7 @@ fn check_order(c: &J) -> R<DiscreteOk> {
                 });
             }
         }
-        if let Some(ew) = ej.get("width") {
-            let want = u128_nonneg(ew, "order.expect.width")?;
+        if let Some(want) = e.width {
             if u128::try_from(width).unwrap_or(u128::MAX) != want {
                 return Ok(DiscreteOk {
                     verdict: "reject",
@@ -393,8 +449,7 @@ fn check_order(c: &J) -> R<DiscreteOk> {
                 });
             }
         }
-        if let Some(el) = ej.get("links") {
-            let want = u128_nonneg(el, "order.expect.links")?;
+        if let Some(want) = e.links {
             if u128::try_from(links).unwrap_or(u128::MAX) != want {
                 return Ok(DiscreteOk {
                     verdict: "reject",
@@ -403,8 +458,7 @@ fn check_order(c: &J) -> R<DiscreteOk> {
                 });
             }
         }
-        if let Some(eb) = ej.get("bd_action") {
-            let want = i128_int(eb, "order.expect.bd_action")?;
+        if let Some(want) = e.bd_action {
             if bd_action != want {
                 return Ok(DiscreteOk {
                     verdict: "reject",
@@ -413,8 +467,7 @@ fn check_order(c: &J) -> R<DiscreteOk> {
                 });
             }
         }
-        if let Some(ex) = ej.get("linear_extensions") {
-            let want = u128_nonneg(ex, "order.expect.linear_extensions")?;
+        if let Some(want) = e.linear_extensions {
             if linext != Some(want) {
                 return Ok(DiscreteOk {
                     verdict: "reject",
@@ -423,8 +476,7 @@ fn check_order(c: &J) -> R<DiscreteOk> {
                 });
             }
         }
-        if let Some(ea) = ej.get("max_antichains") {
-            let want = u128_nonneg(ea, "order.expect.max_antichains")?;
+        if let Some(want) = e.max_antichains {
             if max_ac.and_then(|v| u128::try_from(v).ok()) != Some(want) {
                 return Ok(DiscreteOk {
                     verdict: "reject",
@@ -433,8 +485,7 @@ fn check_order(c: &J) -> R<DiscreteOk> {
                 });
             }
         }
-        if let Some(eu) = ej.get("automorphisms") {
-            let want = u128_nonneg(eu, "order.expect.automorphisms")?;
+        if let Some(want) = e.automorphisms {
             if auts != Some(want) {
                 return Ok(DiscreteOk {
                     verdict: "reject",
@@ -443,8 +494,7 @@ fn check_order(c: &J) -> R<DiscreteOk> {
                 });
             }
         }
-        if let Some(ef) = ej.get("ordering_fraction") {
-            let want = rat(ef, "order.expect.ordering_fraction")?;
+        if let Some(want) = e.ordering_fraction {
             if ord_frac != Some(want) {
                 return Ok(DiscreteOk {
                     verdict: "reject",

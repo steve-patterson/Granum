@@ -532,3 +532,25 @@ fn checker_toggleable_space_presets_and_overrides() {
     assert_eq!(v, "reject");
     assert_eq!(tag.as_deref(), Some("WidthMismatch"));
 }
+
+#[test]
+fn review_v051_abstraction_strict_mode_decoding_v10_v11_v15_b13() {
+    // V10 / V11: `inclusion` is forbidden on non-decimate coarsen_order modes.
+    let v10 = r#"{"method":"abstraction","projection":{"codomain":1,"map":[0],"mode":"recoverable"},"target":{"kind":"coarsen_order","mode":"weak_acyclic","order":[[1]],"inclusion":"not a list"}}"#;
+    assert_eq!(verdict(v10).0, "format_error");
+
+    let v11 = r#"{"method":"abstraction","projection":{"codomain":1,"map":[0],"mode":"recoverable"},"target":{"kind":"coarsen_order","mode":"weak_acyclic","order":[[1]],"inclusion":[99]}}"#;
+    assert_eq!(verdict(v11).0, "format_error");
+
+    // V15: `projection` is forbidden on `decimate` and `vertex_transitive`.
+    let v15 = r#"{"method":"abstraction","projection":{"codomain":1,"map":[0],"mode":"recoverable"},"target":{"kind":"coarsen_order","mode":"decimate","order":[[1]],"inclusion":[0]}}"#;
+    assert_eq!(verdict(v15).0, "format_error");
+
+    // `dropped` is forbidden when `projection.mode == "recoverable"`.
+    let rec_drop = r#"{"method":"abstraction","projection":{"codomain":1,"map":[0],"mode":"recoverable","dropped":"ignored"},"target":{"kind":"coarsen_order","mode":"weak_acyclic","order":[[1]]}}"#;
+    assert_eq!(verdict(rec_drop).0, "format_error");
+
+    // B13: projection codomain > 256 returns skip (work budget).
+    let b13 = r#"{"method":"abstraction","projection":{"codomain":257,"map":[0],"mode":"recoverable"},"target":{"kind":"coarsen_order","mode":"volume_only","order":[[1]]}}"#;
+    assert_eq!(verdict(b13).0, "skip");
+}

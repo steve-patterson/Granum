@@ -1,5 +1,5 @@
 //! The exact-field interface shared by library algorithms (chromogeometry,
-//! polynumbers). Implemented by [`Rat`](super::rat::Rat) and by the kernel's
+//! polynumbers). Implemented by [`Rat`] and by the kernel's
 //! [`Fp`]; external code (e.g. a closed-width checking domain) may implement it
 //! too. Division only accepts a [`NonZero`] divisor.
 
@@ -28,8 +28,9 @@ pub trait ExactField: Clone + IsZero {
     fn neg(&self) -> KResult<Self>;
     /// `a / d`, `d` proven nonzero.
     fn div(&self, d: &NonZero<Self>) -> KResult<Self>;
-    /// Exact equality of canonical forms.
-    fn eq_exact(&self, o: &Self) -> bool;
+    /// Fallible exact equality of canonical forms (`Err(Overflow)` if verification
+    /// exceeds exact backing capacity).
+    fn eq_exact(&self, o: &Self) -> KResult<bool>;
     /// True iff this constant is a unit (invertible) modulo `m` (used for `NzDomain::ZMod(m)`).
     fn is_unit_mod(&self, _m: u64) -> bool {
         false
@@ -57,8 +58,8 @@ impl ExactField for Rat {
     fn div(&self, d: &NonZero<Rat>) -> KResult<Rat> {
         Rat::div(*self, d)
     }
-    fn eq_exact(&self, o: &Rat) -> bool {
-        self == o
+    fn eq_exact(&self, o: &Rat) -> KResult<bool> {
+        Ok(self == o)
     }
     fn is_unit_mod(&self, m: u64) -> bool {
         if m < 2 || self.is_zero() {
@@ -93,8 +94,8 @@ impl ExactField for Fp {
     fn div(&self, d: &NonZero<Fp>) -> KResult<Fp> {
         Fp::div(*self, d)
     }
-    fn eq_exact(&self, o: &Fp) -> bool {
-        self == o
+    fn eq_exact(&self, o: &Fp) -> KResult<bool> {
+        Ok(self == o)
     }
     fn is_unit_mod(&self, m: u64) -> bool {
         m >= 2 && m == self.field().p() && !self.is_zero()

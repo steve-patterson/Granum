@@ -92,6 +92,7 @@ mod source_scan {
         ("checker/preservation.rs", include_str!("checker/preservation.rs")),
         ("checker/geometry.rs", include_str!("checker/geometry.rs")),
         ("checker/discrete.rs", include_str!("checker/discrete.rs")),
+        ("bin/granum_check.rs", include_str!("bin/granum_check.rs")),
     ];
 
     #[test]
@@ -125,6 +126,6 @@ mod source_scan {
                     .map(|d| d.count())
                     .unwrap_or(0),
             );
-        assert_eq!(n.saturating_add(2), SOURCES.len());
+        assert_eq!(n.saturating_add(3), SOURCES.len());
     }
 }

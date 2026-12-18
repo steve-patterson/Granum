@@ -1,4 +1,4 @@
-//! Information and conclusion preservation analyses (`v0.4` / `v0.5`).
+//! Information and conclusion preservation analyses (`spec: "0.5"`).
 //!
 //! Every analysis answers a concrete preservation question over finite, exact
 //! structures built on existing kernel and library types:
@@ -25,7 +25,7 @@
 //! invalid preconditions, cyclic quotients, or width overflows return
 //! `Err(KernelError)`.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 
 use crate::kernel::bigint::BigInt;
 use crate::kernel::error::{err, ErrorCode, KResult};
@@ -244,6 +244,8 @@ pub fn determines(
         );
     }
     let m = machine.num_inputs();
+    check_determines_budget(n, m, inputs.len())
+        .map_err(|msg| crate::kernel::error::KernelError::new(ErrorCode::Overflow, msg))?;
     for (t, &a) in inputs.iter().enumerate() {
         if a >= m {
             return err(
@@ -338,6 +340,9 @@ pub fn endpoints(
     let n = machine.num_states();
     require_surjective_projection(projection, n)?;
     let m = machine.num_inputs();
+    let k = projection.codomain();
+    check_endpoints_budget(n, m, k, inputs.len())
+        .map_err(|msg| crate::kernel::error::KernelError::new(ErrorCode::Overflow, msg))?;
     for (t, &a) in inputs.iter().enumerate() {
         if a >= m {
             return err(
@@ -346,7 +351,6 @@ pub fn endpoints(
             );
         }
     }
-    let k = projection.codomain();
     let mut exact: Vec<Vec<usize>> = vec![Vec::new(); k];
     for x in 0..n {
         let start_c = projection.apply(x)?;
@@ -370,8 +374,10 @@ pub fn endpoints(
         projected.push(active.iter().collect());
     }
 
-    // Find lexicographically least (start_c, extra_end) in projected \ exact.
-    let mut extra: Option<(usize, usize)> = None;
+    // Find lexicographically least starting class `start_c` that has any extra endpoint
+    // in `projected[start_c] \ exact[start_c]`, and collect ALL extra endpoints for it
+    // so backward reachability finds the lexicographically smallest entire path.
+    let mut first_offending: Option<(usize, Vec<usize>)> = None;
     for c in 0..k {
         let ex = exact.get(c).map(Vec::as_slice).unwrap_or(&[]);
         let pr = projected.get(c).map(Vec::as_slice).unwrap_or(&[]);
@@ -384,27 +390,28 @@ pub fn endpoints(
                 );
             }
         }
-        if extra.is_none() {
-            for &p in pr {
-                if ex.binary_search(&p).is_err() {
-                    extra = Some((c, p));
-                    break;
-                }
+        if first_offending.is_none() {
+            let extras: Vec<usize> = pr.iter().copied().filter(|p| ex.binary_search(p).is_err()).collect();
+            if !extras.is_empty() {
+                first_offending = Some((c, extras));
             }
         }
     }
 
     let evidence = EndpointTable { exact, projected };
-    let Some((start_c, target_c)) = extra else {
+    let Some((start_c, extra_ends)) = first_offending else {
         return Ok(Decision::Preserved(evidence));
     };
 
-    // Backward reachability to reconstruct the lexicographically smallest spurious path.
+    // Backward reachability from ALL extra endpoints of `start_c` so the forward
+    // greedy walk picks the lexicographically smallest entire label sequence.
     let horizon = inputs.len();
     let mut can_reach: Vec<Vec<bool>> = vec![vec![false; k]; horizon.saturating_add(1)];
     if let Some(last_row) = can_reach.get_mut(horizon) {
-        if let Some(slot) = last_row.get_mut(target_c) {
-            *slot = true;
+        for target_c in extra_ends {
+            if let Some(slot) = last_row.get_mut(target_c) {
+                *slot = true;
+            }
         }
     }
     for t in (0..horizon).rev() {
@@ -484,6 +491,8 @@ pub fn commutes(machine: &FiniteMachine, perm: &Perm) -> KResult<Decision<(), No
         );
     }
     let m = machine.num_inputs();
+    check_commutes_budget(n, m)
+        .map_err(|msg| crate::kernel::error::KernelError::new(ErrorCode::Overflow, msg))?;
     for x in 0..n {
         let gx = perm.apply(x)?;
         for i in 0..m {
@@ -515,8 +524,10 @@ pub fn direct_support(
 ) -> KResult<Decision<(), ClosureOnly>> {
     let n = order.n();
     require_surjective_projection(projection, n)?;
-    let cert = CoarsenCert::verify(order, projection, CoarsenMode::WeakAcyclic)?;
     let k = projection.codomain();
+    check_order_budget(n, k)
+        .map_err(|msg| crate::kernel::error::KernelError::new(ErrorCode::Overflow, msg))?;
+    let cert = CoarsenCert::verify(order, projection, CoarsenMode::WeakAcyclic)?;
 
     // Collect lexicographically least fine pair [i, j] witnessing each direct cross-class edge (a, b).
     let mut direct: BTreeMap<(usize, usize), [usize; 2]> = BTreeMap::new();
@@ -530,99 +541,51 @@ pub fn direct_support(
         }
     }
 
-    // Find lexicographically least (a, b) present in coarse_order but absent from `direct`.
+    // Whenever transitive closure on a finite DAG adds any non-direct edge, there is
+    // always a 2-hop witness `a -> b -> c` with no direct `a -> c` (otherwise the
+    // first two hops of any shortest closure-only path could be shortcut). Scanning
+    // triples `(a, b, c)` in lexicographic order finds the shortest AND lexicographically
+    // smallest witness directly.
+    for a in 0..k {
+        for b in 0..k {
+            if b == a {
+                continue;
+            }
+            let Some(&ab_edge) = direct.get(&(a, b)) else {
+                continue;
+            };
+            for c in 0..k {
+                if c == a || c == b {
+                    continue;
+                }
+                if let Some(&bc_edge) = direct.get(&(b, c)) {
+                    if !direct.contains_key(&(a, c)) {
+                        return Ok(Decision::Refuted {
+                            evidence: (),
+                            witness: ClosureOnly {
+                                labels: vec![a, b, c],
+                                fine_edges: vec![ab_edge, bc_edge],
+                            },
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // Soundness cross-check: if no 2-hop closure-only triple exists, direct == coarse.
     let coarse = cert.coarse_order();
-    let mut target_pair: Option<(usize, usize)> = None;
-    'outer: for a in 0..k {
+    for a in 0..k {
         for b in 0..k {
             if a != b && coarse.le(a, b)? && !direct.contains_key(&(a, b)) {
-                target_pair = Some((a, b));
-                break 'outer;
+                return err(
+                    ErrorCode::NotCanonical,
+                    "internal invariant: closure-only pair existed without 2-hop witness",
+                );
             }
         }
     }
-
-    let Some((src, dst)) = target_pair else {
-        return Ok(Decision::Preserved(()));
-    };
-
-    // Build sorted forward & reverse adjacency lists on the direct-edge DAG.
-    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); k];
-    let mut radj: Vec<Vec<usize>> = vec![Vec::new(); k];
-    for &(u, v) in direct.keys() {
-        if let Some(row) = adj.get_mut(u) {
-            row.push(v);
-        }
-        if let Some(row) = radj.get_mut(v) {
-            row.push(u);
-        }
-    }
-    for row in &mut adj {
-        row.sort_unstable();
-        row.dedup();
-    }
-
-    // Reverse BFS from `dst` to find shortest distance to `dst` from every node.
-    let mut dist_to_dst: Vec<Option<usize>> = vec![None; k];
-    let mut q = VecDeque::new();
-    if let Some(slot) = dist_to_dst.get_mut(dst) {
-        *slot = Some(0);
-    }
-    q.push_back(dst);
-    while let Some(v) = q.pop_front() {
-        let dv = dist_to_dst.get(v).copied().flatten().unwrap_or(0);
-        let next_d = dv.saturating_add(1);
-        for &u in radj.get(v).map(Vec::as_slice).unwrap_or(&[]) {
-            if dist_to_dst.get(u).copied().flatten().is_none() {
-                if let Some(slot) = dist_to_dst.get_mut(u) {
-                    *slot = Some(next_d);
-                }
-                q.push_back(u);
-            }
-        }
-    }
-
-    let Some(total_len) = dist_to_dst.get(src).copied().flatten() else {
-        return err(
-            ErrorCode::NotCanonical,
-            "internal invariant: closure-only pair has no direct-edge path",
-        );
-    };
-
-    // Walk forward picking lexicographically smallest next class on a shortest path.
-    let mut labels = Vec::with_capacity(total_len.saturating_add(1));
-    let mut fine_edges = Vec::with_capacity(total_len);
-    labels.push(src);
-    let mut cur = src;
-    for rem in (0..total_len).rev() {
-        let next = adj
-            .get(cur)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
-            .iter()
-            .copied()
-            .find(|&v| dist_to_dst.get(v).copied().flatten() == Some(rem));
-        let Some(v) = next else {
-            return err(
-                ErrorCode::NotCanonical,
-                "internal invariant: shortest path step missing",
-            );
-        };
-        let Some(&pair) = direct.get(&(cur, v)) else {
-            return err(
-                ErrorCode::NotCanonical,
-                "internal invariant: direct edge witness missing",
-            );
-        };
-        fine_edges.push(pair);
-        labels.push(v);
-        cur = v;
-    }
-
-    Ok(Decision::Refuted {
-        evidence: (),
-        witness: ClosureOnly { labels, fine_edges },
-    })
+    Ok(Decision::Preserved(()))
 }
 
 fn trim_i64(mut v: Vec<i64>) -> Vec<i64> {
@@ -668,6 +631,8 @@ pub fn truncate(
     if samples.is_empty() {
         return err(ErrorCode::WidthMismatch, "truncate requires at least one sample");
     }
+    check_numeric_budget(coeff.len(), samples.len())
+        .map_err(|msg| crate::kernel::error::KernelError::new(ErrorCode::Overflow, msg))?;
     let cutoff = usize::try_from(below).unwrap_or(usize::MAX);
     // Symbolic polynomial identity check P == K + R using library::mpoly::Poly<Rat>.
     let p_sym = poly_from_i64(coeff)?;
@@ -763,6 +728,8 @@ pub fn rescale(
     if samples.is_empty() {
         return err(ErrorCode::WidthMismatch, "rescale requires at least one sample");
     }
+    check_numeric_budget(1, samples.len())
+        .map_err(|msg| crate::kernel::error::KernelError::new(ErrorCode::Overflow, msg))?;
 
     let div_bi = BigInt::from_u128(u128::from(divisor));
     let mut quotients = Vec::with_capacity(samples.len());
@@ -836,8 +803,32 @@ pub fn rescale(
     }
 }
 
-/// Check pre-expansion work limits for `determines` / `endpoints`.
-pub fn check_machine_budget(n: usize, m: usize, k: usize, horizon: usize) -> Result<(), String> {
+/// Check pre-expansion work limits for `determines` (no quotient-relation `k²` cost).
+pub fn check_determines_budget(n: usize, m: usize, horizon: usize) -> Result<(), String> {
+    if n > limits::MAX_STATES {
+        return Err(format!("state count {n} exceeds work limit {}", limits::MAX_STATES));
+    }
+    if m > limits::MAX_INPUTS {
+        return Err(format!("input alphabet {m} exceeds work limit {}", limits::MAX_INPUTS));
+    }
+    if horizon > limits::MAX_HORIZON {
+        return Err(format!("horizon {horizon} exceeds work limit {}", limits::MAX_HORIZON));
+    }
+    let sim_work = u64::try_from(n)
+        .unwrap_or(u64::MAX)
+        .saturating_mul(u64::try_from(horizon.max(1)).unwrap_or(u64::MAX));
+    let table_work = u64::try_from(n)
+        .unwrap_or(u64::MAX)
+        .saturating_mul(u64::try_from(m).unwrap_or(u64::MAX));
+    let total = sim_work.saturating_add(table_work);
+    if total > limits::MAX_WORK {
+        return Err(format!("estimated work {total} exceeds limit {}", limits::MAX_WORK));
+    }
+    Ok(())
+}
+
+/// Check pre-expansion work limits for `endpoints` (includes `k²·h` quotient transitions).
+pub fn check_endpoints_budget(n: usize, m: usize, k: usize, horizon: usize) -> Result<(), String> {
     if n > limits::MAX_STATES {
         return Err(format!("state count {n} exceeds work limit {}", limits::MAX_STATES));
     }
@@ -864,21 +855,41 @@ pub fn check_machine_budget(n: usize, m: usize, k: usize, horizon: usize) -> Res
     Ok(())
 }
 
-/// Check pre-expansion work limits for `direct_support`.
+/// Check pre-expansion work limits for `commutes` (`O(n·m)` transition comparisons).
+pub fn check_commutes_budget(n: usize, m: usize) -> Result<(), String> {
+    if n > limits::MAX_STATES {
+        return Err(format!("state count {n} exceeds work limit {}", limits::MAX_STATES));
+    }
+    if m > limits::MAX_INPUTS {
+        return Err(format!("input alphabet {m} exceeds work limit {}", limits::MAX_INPUTS));
+    }
+    let total = u64::try_from(n)
+        .unwrap_or(u64::MAX)
+        .saturating_mul(u64::try_from(m).unwrap_or(u64::MAX));
+    if total > limits::MAX_WORK {
+        return Err(format!("estimated work {total} exceeds limit {}", limits::MAX_WORK));
+    }
+    Ok(())
+}
+
+/// Compatibility alias for [`check_endpoints_budget`].
+pub fn check_machine_budget(n: usize, m: usize, k: usize, horizon: usize) -> Result<(), String> {
+    check_endpoints_budget(n, m, k, horizon)
+}
+
+/// Check pre-expansion work limits for `direct_support` (covers `O(n³)` fine-order
+/// transitivity and `O(k³)` coarse closure since `k <= n`).
 pub fn check_order_budget(n: usize, k: usize) -> Result<(), String> {
     if n > limits::MAX_STATES {
         return Err(format!("event count {n} exceeds work limit {}", limits::MAX_STATES));
     }
-    let n2 = u64::try_from(n)
-        .unwrap_or(u64::MAX)
-        .saturating_mul(u64::try_from(n).unwrap_or(u64::MAX));
-    let k3 = u64::try_from(k)
-        .unwrap_or(u64::MAX)
-        .saturating_mul(u64::try_from(k).unwrap_or(u64::MAX))
-        .saturating_mul(u64::try_from(k).unwrap_or(u64::MAX));
-    let total = n2.saturating_add(k3);
-    if total > limits::MAX_WORK {
-        return Err(format!("estimated order work {total} exceeds limit {}", limits::MAX_WORK));
+    if k > limits::MAX_STATES {
+        return Err(format!("class count {k} exceeds work limit {}", limits::MAX_STATES));
+    }
+    let nu = u64::try_from(n).unwrap_or(u64::MAX);
+    let n3 = nu.saturating_mul(nu).saturating_mul(nu);
+    if n3 > limits::MAX_WORK {
+        return Err(format!("estimated order work {n3} exceeds limit {}", limits::MAX_WORK));
     }
     Ok(())
 }

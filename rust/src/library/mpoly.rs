@@ -315,11 +315,13 @@ impl<F: ExactField> ExactField for RatFn<F> {
         let d = d.get();
         RatFn { num: self.num.mul(&d.den)?, den: self.den.mul(&d.num)? }.tidy()
     }
-    fn eq_exact(&self, o: &Self) -> bool {
-        match (self.num.mul(&o.den), o.num.mul(&self.den)) {
-            (Ok(a), Ok(b)) => a.eq_poly(&b).unwrap_or(false),
-            _ => false,
+    fn eq_exact(&self, o: &Self) -> KResult<bool> {
+        if self.num.eq_poly(&o.num)? && self.den.eq_poly(&o.den)? {
+            return Ok(true);
         }
+        let a = self.num.mul(&o.den)?;
+        let b = o.num.mul(&self.den)?;
+        a.eq_poly(&b)
     }
 }
 
@@ -353,11 +355,11 @@ pub fn identity<F: ExactField + fmt::Display>(lhs: &RatFn<F>, rhs: &RatFn<F>) ->
 /// refused (e.g. `2·3 = 0` in Z/6), and only rules 1–2 apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NzDomain {
-    /// The integers (or Z[vars]).
+    /// The integers (or `Z[vars]`).
     Z,
-    /// The rationals (or Q[vars] / Q(vars)).
+    /// The rationals (or `Q[vars]` / `Q(vars)`).
     Q,
-    /// A prime field F_p (or F_p[vars]); the modulus must be prime.
+    /// A prime field `F_p` (or `F_p[vars]`); the modulus must be prime.
     Fp(u64),
     /// Z/m for a composite m: has zero divisors.
     ZMod(u64),
@@ -403,7 +405,14 @@ pub fn nz_derive<F: ExactField>(e: &Poly<F>, dom: NzDomain, hyps: &[Poly<F>], ce
     let mut known: Vec<Poly<F>> = hyps.to_vec();
     if integral {
         for c in certs {
-            if !hyps.iter().any(|h| h.eq_poly(&c.hyp).unwrap_or(false)) {
+            let mut found = false;
+            for h in hyps {
+                if h.eq_poly(&c.hyp)? {
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
                 return err(ErrorCode::DivisionByZero, "factor certificate for an undeclared hypothesis");
             }
             let prod = c.factors.iter().try_fold(Poly::constant(c.c.clone()), |a, f| a.mul(f))?;
@@ -560,7 +569,14 @@ pub fn sos_check<F: ExactField + Positive + fmt::Display>(
         Ok(())
     };
     for u in &cert.uses_hypotheses {
-        if !declared_nonzero.iter().any(|h| h.eq_exact(u)) {
+        let mut found = false;
+        for h in declared_nonzero {
+            if h.eq_exact(u)? {
+                found = true;
+                break;
+            }
+        }
+        if !found {
             return cert_err(CertDetail::Sos, format!("uses_hypotheses entry {u} is not a declared nonzero hypothesis"));
         }
     }
@@ -571,7 +587,7 @@ pub fn sos_check<F: ExactField + Positive + fmt::Display>(
             for (_, s) in &ms.terms {
                 check_den(s, &declared_nz_polys, "multiplier_sos term")?;
             }
-            if !m.eq_exact(&ms.value(&ctx)?) {
+            if !m.eq_exact(&ms.value(&ctx)?)? {
                 return cert_err(CertDetail::Sos, "multiplier is not the stated SOS");
             }
         }
@@ -604,7 +620,14 @@ pub fn sos_check<F: ExactField + Positive + fmt::Display>(
     }
     let mut rhs = cert.squares.value(&ctx)?;
     for (g, s) in &cert.constraints {
-        if !declared_nonneg.iter().any(|h| h.eq_exact(g)) {
+        let mut found = false;
+        for h in declared_nonneg {
+            if h.eq_exact(g)? {
+                found = true;
+                break;
+            }
+        }
+        if !found {
             return cert_err(CertDetail::Sos, format!("constraint {g} is not a declared non-negative assumption"));
         }
         check_den(g, &declared_nz_polys, "constraint")?;

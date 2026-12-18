@@ -32,6 +32,8 @@ pub enum GeomErr {
     Kernel(KernelError),
     /// Exact computed value disagreed with `expect` (`reject`, exit 0).
     Mismatch(String),
+    /// Declared work/size cap exceeded (`skip`, exit 3).
+    Skip(String),
 }
 
 impl From<KernelError> for GeomErr {
@@ -43,6 +45,8 @@ impl From<KernelError> for GeomErr {
 type R<T> = Result<T, GeomErr>;
 
 const MAX_PRESET_SITES: usize = 256;
+const MAX_ABSTRACTION_CODOMAIN: usize = 256;
+const MAX_ABSTRACTION_DOMAIN: usize = 4096;
 
 fn fmt_err<T>(m: impl Into<String>) -> R<T> {
     Err(GeomErr::Format(FormatError::new(m)))
@@ -99,10 +103,14 @@ fn big(s: &str) -> R<BigInt> {
 fn rat_str(s: &str) -> R<Rat> {
     let t = s.trim();
     if let Some((a, b)) = t.split_once('/') {
+        let b_trim = b.trim();
+        if b_trim.starts_with(['+', '-']) {
+            return fmt_err(format!("invalid rational '{s}': denominator must be positive"));
+        }
         let num = big(a.trim())?;
-        let den = big(b.trim())?;
-        if den.is_zero() {
-            return fmt_err(format!("invalid rational '{s}': zero denominator"));
+        let den = big(b_trim)?;
+        if den.is_zero() || den.is_neg() {
+            return fmt_err(format!("invalid rational '{s}': denominator must be positive"));
         }
         Ok(Rat::ratio_big(num, den)?)
     } else {
@@ -521,14 +529,32 @@ fn m_transport(c: &J) -> R<()> {
 }
 
 fn projection(p: &J) -> R<Projection> {
-    closed(p, &["codomain", "map", "mode", "dropped"], "projection")?;
+    let mode = str_req(req(p, "mode", "projection")?, "projection.mode")?;
+    match mode {
+        "lossy" => closed(p, &["codomain", "map", "mode", "dropped"], "projection")?,
+        "recoverable" => closed(p, &["codomain", "map", "mode"], "projection")?,
+        _ => return fmt_err("projection.mode must be 'recoverable' or 'lossy'"),
+    }
     let k = pos_idx(req(p, "codomain", "projection")?, "projection.codomain")?;
+    if k > MAX_ABSTRACTION_CODOMAIN {
+        return Err(GeomErr::Skip(format!(
+            "projection.codomain {k} exceeds work limit {MAX_ABSTRACTION_CODOMAIN}"
+        )));
+    }
     let map_arr = arr(req(p, "map", "projection")?, "projection.map")?;
+    if map_arr.is_empty() {
+        return fmt_err("projection.map must be non-empty");
+    }
+    if map_arr.len() > MAX_ABSTRACTION_DOMAIN {
+        return Err(GeomErr::Skip(format!(
+            "projection.map length {} exceeds work limit {MAX_ABSTRACTION_DOMAIN}",
+            map_arr.len()
+        )));
+    }
     let mut map = Vec::with_capacity(map_arr.len());
     for x in map_arr {
         map.push(idx(x, "projection.map")?);
     }
-    let mode = str_req(req(p, "mode", "projection")?, "projection.mode")?;
     let dropped = match p.get("dropped") {
         Some(d) => Some(str_req(d, "projection.dropped")?.to_string()),
         None => None,
@@ -594,6 +620,10 @@ fn bit_matrix(j: &J, what: &str) -> R<Vec<Vec<bool>>> {
 fn order_of(j: &J) -> R<Order> {
     let bits = bit_matrix(j, "order")?;
     let n = bits.len();
+    if n == 0 {
+        return fmt_err("order matrix must be non-empty (n >= 1)");
+    }
+    crate::library::preservation::check_order_budget(n, n).map_err(GeomErr::Skip)?;
     let mut rel = Rel::empty(n);
     for (i, row) in bits.iter().enumerate() {
         for (k, &b) in row.iter().enumerate() {
@@ -633,13 +663,15 @@ fn m_abstraction(c: &J) -> R<()> {
         return fmt_err("abstraction.target must be a JSON object");
     }
     let kind = str_req(req(t, "kind", "abstraction.target")?, "abstraction.target.kind")?;
-    let pi = match c.get("projection") {
-        Some(p) => Some(projection(p)?),
-        None => None,
+    let forbid_pi = || -> R<()> {
+        if c.get("projection").is_some() {
+            return fmt_err(format!("abstraction target '{kind}' does not accept a 'projection' field"));
+        }
+        Ok(())
     };
-    let need_pi = || {
-        pi.clone()
-            .ok_or_else(|| GeomErr::Format(FormatError::new("abstraction: missing required 'projection'")))
+    let req_pi = || -> R<Projection> {
+        let p = req(c, "projection", "abstraction")?;
+        projection(p)
     };
     match kind {
         "congruence" => {
@@ -648,10 +680,14 @@ fn m_abstraction(c: &J) -> R<()> {
             if let Some(e) = ex {
                 closed(e, &["quotient_step"], "congruence.expect")?;
             }
+            let want_q = match ex.and_then(|e| e.get("quotient_step")) {
+                Some(q) => Some(usize_table(q, "quotient_step")?),
+                None => None,
+            };
             let mc = machine(req(t, "step", "congruence")?)?;
-            let cert = CongruenceCert::verify(&mc, &need_pi()?)?;
-            if let Some(q) = ex.and_then(|e| e.get("quotient_step")) {
-                let want = usize_table(q, "quotient_step")?;
+            let pi = req_pi()?;
+            let cert = CongruenceCert::verify(&mc, &pi)?;
+            if let Some(want) = want_q {
                 let k = cert.projection().codomain();
                 let m = cert.quotient().num_inputs();
                 let mut got = Vec::new();
@@ -674,13 +710,49 @@ fn m_abstraction(c: &J) -> R<()> {
             if let Some(e) = ex {
                 closed(e, &["transitions", "intervals"], "nondet_quotient.expect")?;
             }
+            let want_tr = match ex.and_then(|e| e.get("transitions")) {
+                Some(tr) => Some(
+                    arr(tr, "expect.transitions")?
+                        .iter()
+                        .map(|r| usize_table(r, "transitions"))
+                        .collect::<R<Vec<_>>>()?,
+                ),
+                None => None,
+            };
+            let want_ivs: Option<Vec<(Rat, Rat)>> = match ex.and_then(|e| e.get("intervals")) {
+                Some(ivs) => {
+                    let mut out = Vec::new();
+                    for want in arr(ivs, "expect.intervals")? {
+                        let w = arr(want, "expect.intervals item")?;
+                        if w.len() != 2 {
+                            return fmt_err("each interval expectation must be a 2-element [lo, hi] array");
+                        }
+                        let (Some(w0), Some(w1)) = (w.first(), w.get(1)) else {
+                            return fmt_err("each interval expectation is [lo, hi]");
+                        };
+                        out.push((rat(w0)?, rat(w1)?));
+                    }
+                    Some(out)
+                }
+                None => None,
+            };
+            if want_ivs.is_some() && t.get("observable").is_none() {
+                return fmt_err("nondet_quotient: expect.intervals requires 'observable'");
+            }
+            let raw_obs = match t.get("observable") {
+                Some(obs_j) => Some(arr(obs_j, "observable")?.iter().map(rat).collect::<R<Vec<_>>>()?),
+                None => None,
+            };
+            let raw_active = match t.get("active") {
+                Some(a) => Some(usize_table(a, "active")?),
+                None => None,
+            };
             let mc = machine(req(t, "step", "nondet_quotient")?)?;
-            let p = need_pi()?;
+            let p = req_pi()?;
             let k = p.codomain();
             let nq = NondetQuotient::from_projection(&mc, &p)?;
-            let parsed_obs: Option<Vec<Rat>> = match t.get("observable") {
-                Some(obs_j) => {
-                    let obs: Vec<Rat> = arr(obs_j, "observable")?.iter().map(rat).collect::<R<_>>()?;
+            let parsed_obs: Option<Vec<Rat>> = match raw_obs {
+                Some(obs) => {
                     if obs.len() != mc.num_states() {
                         return Err(GeomErr::Kernel(KernelError::new(
                             ErrorCode::WidthMismatch,
@@ -691,9 +763,8 @@ fn m_abstraction(c: &J) -> R<()> {
                 }
                 None => None,
             };
-            let parsed_active: Option<Vec<Set>> = match t.get("active") {
-                Some(a) => {
-                    let rows = usize_table(a, "active")?;
+            let parsed_active: Option<Vec<Set>> = match raw_active {
+                Some(rows) => {
                     let mut sets = Vec::with_capacity(rows.len());
                     for row in &rows {
                         sets.push(Set::from_members(k, row)?);
@@ -702,11 +773,7 @@ fn m_abstraction(c: &J) -> R<()> {
                 }
                 None => None,
             };
-            if let Some(tr) = ex.and_then(|e| e.get("transitions")) {
-                let want: Vec<Vec<Vec<usize>>> = arr(tr, "expect.transitions")?
-                    .iter()
-                    .map(|r| usize_table(r, "transitions"))
-                    .collect::<R<_>>()?;
+            if let Some(want) = want_tr {
                 let m = mc.num_inputs();
                 if want.len() != k {
                     return mism("transitions shape differs from the quotient");
@@ -726,7 +793,7 @@ fn m_abstraction(c: &J) -> R<()> {
                     }
                 }
             }
-            if let Some(ivs) = ex.and_then(|e| e.get("intervals")) {
+            if let Some(ivs_want) = want_ivs {
                 let Some(obs) = parsed_obs else {
                     return fmt_err("nondet_quotient: expect.intervals requires 'observable'");
                 };
@@ -734,23 +801,14 @@ fn m_abstraction(c: &J) -> R<()> {
                     Some(sets) => sets,
                     None => (0..k).map(|c| Set::from_members(k, &[c])).collect::<Result<_, _>>()?,
                 };
-                let ivs_arr = arr(ivs, "expect.intervals")?;
-                if active_sets.len() != ivs_arr.len() {
+                if active_sets.len() != ivs_want.len() {
                     return mism("intervals count differs from active-set count");
                 }
-                for (active, want) in active_sets.iter().zip(ivs_arr) {
+                for (active, (wl, wh)) in active_sets.iter().zip(ivs_want) {
                     let est = nq.observable_interval(active, &obs)?;
                     let Bound::Interval { lo, hi } = est.bound() else {
                         return mism("observable_interval did not return an interval bound");
                     };
-                    let w = arr(want, "expect.intervals item")?;
-                    if w.len() != 2 {
-                        return fmt_err("each interval expectation must be a 2-element [lo, hi] array");
-                    }
-                    let (Some(w0), Some(w1)) = (w.first(), w.get(1)) else {
-                        return fmt_err("each interval expectation is [lo, hi]");
-                    };
-                    let (wl, wh) = (rat(w0)?, rat(w1)?);
                     if *lo != wl || *hi != wh {
                         return mism(format!("interval [{lo}, {hi}], expected [{wl}, {wh}]"));
                     }
@@ -759,8 +817,17 @@ fn m_abstraction(c: &J) -> R<()> {
             Ok(())
         }
         "coarsen_order" => {
-            closed(t, &["kind", "mode", "order", "inclusion", "expect"], "coarsen_order")?;
             let mode = str_req(req(t, "mode", "coarsen_order")?, "coarsen_order.mode")?;
+            match mode {
+                "decimate" => {
+                    forbid_pi()?;
+                    closed(t, &["kind", "mode", "order", "inclusion", "expect"], "coarsen_order")?;
+                }
+                "volume_only" | "weak_acyclic" | "strong_congruent" => {
+                    closed(t, &["kind", "mode", "order", "expect"], "coarsen_order")?;
+                }
+                other => return fmt_err(format!("unknown coarsen_order mode '{other}'")),
+            }
             let ex = t.get("expect");
             if let Some(e) = ex {
                 match mode {
@@ -771,16 +838,22 @@ fn m_abstraction(c: &J) -> R<()> {
                     _ => {}
                 }
             }
-            let ord = order_of(req(t, "order", "coarsen_order")?)?;
             match mode {
                 "volume_only" => {
-                    let ms = order_volume_count(&ord, &need_pi()?, 64)?;
-                    if let Some(wc) = ex.and_then(|e| e.get("counts")) {
+                    let want_counts = match ex.and_then(|e| e.get("counts")) {
+                        Some(wc) => Some(
+                            arr(wc, "expect.counts")?
+                                .iter()
+                                .map(|x| idx(x, "counts").map(|u| u as u128))
+                                .collect::<R<Vec<_>>>()?,
+                        ),
+                        None => None,
+                    };
+                    let pi = req_pi()?;
+                    let ord = order_of(req(t, "order", "coarsen_order")?)?;
+                    let ms = order_volume_count(&ord, &pi, 64)?;
+                    if let Some(want) = want_counts {
                         let got: Vec<u128> = ms.counts().to_vec();
-                        let want: Vec<u128> = arr(wc, "expect.counts")?
-                            .iter()
-                            .map(|x| idx(x, "counts").map(|u| u as u128))
-                            .collect::<R<_>>()?;
                         if got != want {
                             return mism(format!("counts {got:?}, expected {want:?}"));
                         }
@@ -792,20 +865,33 @@ fn m_abstraction(c: &J) -> R<()> {
                         .iter()
                         .map(|x| idx(x, "inclusion"))
                         .collect::<R<_>>()?;
+                    let want_q = match ex.and_then(|e| e.get("quotient_order")) {
+                        Some(wq) => Some(bit_matrix(wq, "expect.quotient_order")?),
+                        None => None,
+                    };
+                    let ord = order_of(req(t, "order", "coarsen_order")?)?;
                     let sub = decimate(&ord, &inc)?;
                     if let Some(wq) = ex.and_then(|e| e.get("quotient_order")) {
+                        let _ = want_q;
                         compare_quotient(&sub, wq)?;
                     }
                     Ok(())
                 }
                 "weak_acyclic" | "strong_congruent" => {
+                    let want_q = match ex.and_then(|e| e.get("quotient_order")) {
+                        Some(wq) => Some(bit_matrix(wq, "expect.quotient_order")?),
+                        None => None,
+                    };
+                    let pi = req_pi()?;
+                    let ord = order_of(req(t, "order", "coarsen_order")?)?;
                     let m = if mode == "weak_acyclic" {
                         CoarsenMode::WeakAcyclic
                     } else {
                         CoarsenMode::StrongCongruent
                     };
-                    let cert = CoarsenCert::verify(&ord, &need_pi()?, m)?;
+                    let cert = CoarsenCert::verify(&ord, &pi, m)?;
                     if let Some(wq) = ex.and_then(|e| e.get("quotient_order")) {
+                        let _ = want_q;
                         compare_quotient(cert.coarse_order(), wq)?;
                     }
                     Ok(())
@@ -814,37 +900,37 @@ fn m_abstraction(c: &J) -> R<()> {
             }
         }
         "alexandrov_profile" => {
+            forbid_pi()?;
             closed(t, &["kind", "order", "event", "expect"], "alexandrov_profile")?;
             let ex = t.get("expect");
             if let Some(e) = ex {
                 closed(e, &["past_profile", "future_profile"], "alexandrov_profile.expect")?;
             }
-            let ord = order_of(req(t, "order", "alexandrov_profile")?)?;
+            let want_past = match ex.and_then(|e| e.get("past_profile")) {
+                Some(wp) => Some(arr(wp, "past_profile")?.iter().map(|x| idx(x, "past_profile")).collect::<R<Vec<_>>>()?),
+                None => None,
+            };
+            let want_future = match ex.and_then(|e| e.get("future_profile")) {
+                Some(wf) => Some(arr(wf, "future_profile")?.iter().map(|x| idx(x, "future_profile")).collect::<R<Vec<_>>>()?),
+                None => None,
+            };
             let ev = idx(req(t, "event", "alexandrov_profile")?, "event")?;
+            let ord = order_of(req(t, "order", "alexandrov_profile")?)?;
             let (past, future) = alexandrov_profile(&ord, ev)?;
-            if let Some(e) = ex {
-                if let Some(wp) = e.get("past_profile") {
-                    let want: Vec<usize> = arr(wp, "past_profile")?
-                        .iter()
-                        .map(|x| idx(x, "past_profile"))
-                        .collect::<R<_>>()?;
-                    if past != want {
-                        return mism(format!("past_profile {past:?}, expected {want:?}"));
-                    }
+            if let Some(want) = want_past {
+                if past != want {
+                    return mism(format!("past_profile {past:?}, expected {want:?}"));
                 }
-                if let Some(wf) = e.get("future_profile") {
-                    let want: Vec<usize> = arr(wf, "future_profile")?
-                        .iter()
-                        .map(|x| idx(x, "future_profile"))
-                        .collect::<R<_>>()?;
-                    if future != want {
-                        return mism(format!("future_profile {future:?}, expected {want:?}"));
-                    }
+            }
+            if let Some(want) = want_future {
+                if future != want {
+                    return mism(format!("future_profile {future:?}, expected {want:?}"));
                 }
             }
             Ok(())
         }
         "vertex_transitive" => {
+            forbid_pi()?;
             closed(t, &["kind", "adjacency", "generators"], "vertex_transitive")?;
             let adj = usize_table(req(t, "adjacency", "vertex_transitive")?, "adjacency")?;
             let gens = usize_table(req(t, "generators", "vertex_transitive")?, "generators")?;

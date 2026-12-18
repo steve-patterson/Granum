@@ -65,9 +65,9 @@ impl GrowState {
         &self.prev
     }
 
-    /// The state before the last step, as a state.
+    /// The state before the last step, with counters and prior prefix reconstructed.
     pub fn previous(&self) -> GrowState {
-        GrowState { pasts: self.prev.clone(), ea: 0, eb: 0, prev: Vec::new() }
+        GrowState::from_pasts(self.prev.clone())
     }
 
     /// Number of elements.
@@ -502,10 +502,39 @@ pub fn csg_lambda(t: &[Rat], varpi: u64, m: u64) -> KResult<Rat> {
     Ok(s)
 }
 
+impl Dynamics {
+    /// Validate probability parameters (`0 <= p <= 1` for percolation;
+    /// nonnegative couplings `t_l >= 0` for CSG).
+    pub fn validate(&self) -> KResult<()> {
+        match self {
+            Dynamics::Percolation(p) => {
+                if *p < Rat::ZERO || *p > Rat::ONE {
+                    return err(
+                        ErrorCode::NotInGrain,
+                        format!("percolation probability {p} outside [0, 1]"),
+                    );
+                }
+            }
+            Dynamics::Csg(t) => {
+                for (i, tl) in t.iter().enumerate() {
+                    if *tl < Rat::ZERO {
+                        return err(
+                            ErrorCode::NotInGrain,
+                            format!("CSG coupling t[{i}] = {tl} must be >= 0"),
+                        );
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Probability of the transition from a `k`-element causet with stem size `ϖ`
 /// and `m` maximal stem elements. Percolation: `p^m q^(k−ϖ)` (RS99 eq. 6);
 /// CSG: `λ(ϖ,m)/λ(k,0)` (eq. 12); a zero normaliser is `DivisionByZero`.
 pub fn transition(d: &Dynamics, k: u64, varpi: u64, m: u64) -> KResult<Rat> {
+    d.validate()?;
     if m > varpi || varpi > k {
         return err(ErrorCode::WidthMismatch, format!("transition: invalid (k={k}, varpi={varpi}, m={m})"));
     }
@@ -522,6 +551,7 @@ pub fn transition(d: &Dynamics, k: u64, varpi: u64, m: u64) -> KResult<Rat> {
 /// All naturally labelled `n`-causets with their growth probability (`n ≤ 8`;
 /// beyond is `Overflow` as a declared enumeration cap, matching [`natural_causets`]).
 pub fn measure(d: &Dynamics, n: usize) -> KResult<Vec<(GrowState, Rat)>> {
+    d.validate()?;
     if n > 8 {
         return err(ErrorCode::Overflow, format!("measure: n = {n} exceeds the cap 8"));
     }

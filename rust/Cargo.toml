@@ -1,6 +1,6 @@
 [package]
 name = "granum_kernel"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2021"
 rust-version = "1.85"
 description = "Finite, exact kernel for Granum (explicit-grain mathematics): bounded naturals, finite sets, multisets, certified partial orders, exact rationals, chromogeometry, bounded processes, and explicitly-inexact estimates."
@@ -9,8 +9,7 @@ publish = false
 [[bin]]
 name = "granum_check"
 path = "src/bin/granum_check.rs"
-# The bin delegates directly to `granum_kernel::checker`; conformance suites
-# run in the `suite` / `causal` integration test targets.
+# The CLI binary delegates directly to `granum_kernel::checker`; integration tests live in `rust/tests/`.
 test = false
 
 [dependencies]

@@ -163,3 +163,46 @@ fn cli_end_to_end_for_estimate_order_and_chromo() {
     let parsed2 = parse_json_strict(&line2).unwrap();
     assert_eq!(parsed2.get("verdict").and_then(|v| v.as_str()), Some("pass"));
 }
+
+#[test]
+fn review_v051_discrete_probes_v07_v13_v14_v16_n01() {
+    // V07: empty order matrix rejected as format_error (aligns with schema minItems: 1).
+    assert_eq!(
+        judge_claim_text(r#"{"id":"V07","spec":"0.5","check":{"method":"order","matrix":[]}}"#).verdict,
+        "format_error"
+    );
+
+    // V13: malformed later expect field behind earlier mismatch returns format_error, not reject.
+    assert_eq!(
+        judge_claim_text(
+            r#"{"id":"V13","spec":"0.5","check":{"method":"order","matrix":[[1]],"expect":{"height":9,"width":"bad"}}}"#
+        )
+        .verdict,
+        "format_error"
+    );
+
+    // V14: malformed expect field behind invalid relation returns format_error, not CertificateInvalid.
+    assert_eq!(
+        judge_claim_text(
+            r#"{"id":"V14","spec":"0.5","check":{"method":"order","matrix":[[0]],"expect":{"height":"bad"}}}"#
+        )
+        .verdict,
+        "format_error"
+    );
+
+    // V16: negative denominator rejected as format_error.
+    assert_eq!(
+        judge_claim_text(
+            r#"{"id":"V16","spec":"0.5","check":{"method":"estimate","op":"le","lhs":{"exact":"1/-2"},"rhs":{"exact":0}}}"#
+        )
+        .verdict,
+        "format_error"
+    );
+
+    // N01 / N02: exact point span comparison 0 < 10^90 succeeds without overflow.
+    let big = format!("1{}", "0".repeat(90));
+    let n01 = format!(
+        r#"{{"id":"N01","spec":"0.5","check":{{"method":"estimate","op":"lt","lhs":{{"exact":0}},"rhs":{{"exact":"{big}"}}}}}}"#
+    );
+    assert_eq!(judge_claim_text(&n01).verdict, "pass");
+}

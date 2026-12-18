@@ -102,7 +102,9 @@ pub fn run<P: Process>(p: &P, inputs: &[P::Input]) -> KResult<Trace<P::State, P:
 /// finite prefix. A claim without a bound is `UnboundedLiveness`; exceeding
 /// `p.step_bound()` is `NonTotal`; a state invariant breach is `InvariantFails`;
 /// fewer than `bound` inputs without reaching ψ (or halting/widening) is
-/// `PreconditionFails`; ψ not reached within `bound` steps is `LivenessFails`.
+/// `PreconditionFails`; emitting `Widen` before reaching ψ is `Overflow`
+/// (exhausted capacity cap, distinct from a tested negative); ψ not reached
+/// within `bound` steps is `LivenessFails`.
 /// (Per spec §5.3 a runtime monitor is a *test*, not a certificate.)
 pub fn bounded_live<P: Process>(
     p: &P,
@@ -123,7 +125,6 @@ pub fn bounded_live<P: Process>(
         return Err(KernelError::new(ErrorCode::InvariantFails, "initial state").at_step(0));
     }
     let mut t: u64 = 0;
-    let mut stopped = false;
     for i in inputs {
         if t >= b {
             break;
@@ -144,15 +145,17 @@ pub fn bounded_live<P: Process>(
                 }
             }
             Emit::Widen(_) => {
-                stopped = true;
-                break;
+                return Err(
+                    KernelError::new(ErrorCode::Overflow, "process widened (cap exhausted) before reaching target")
+                        .at_step(t),
+                );
             }
             Emit::Halt(code) => {
                 return Err(KernelError::new(*code, "process halted before reaching target").at_step(t));
             }
         }
     }
-    if !stopped && t < b {
+    if t < b {
         return Err(
             KernelError::new(ErrorCode::PreconditionFails, format!("supplied {t} inputs, fewer than liveness bound {b}"))
                 .at_step(t),
