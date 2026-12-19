@@ -1,4 +1,4 @@
-# Granum — A Foundation for Discrete, Exact, Explicit-Grain Mathematics
+# Granum — Exact Mathematics and the Preservation of Information
 
 Granum is a deterministic, zero-dependency Rust mathematical kernel (`granum_kernel`) and JSON verifier (`granum_check`) designed as the foundation for a **universal discrete mathematical language and proof system**.
 
