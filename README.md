@@ -109,6 +109,14 @@ From the repository root, `granum_check` reads one strict `{id, spec: "0.5", che
 
 **Exit codes:** `0` judged (`pass`/`reject`/`undetermined`), `2` malformed JSON or schema (`format_error`), `3` unsupported spec/method or work/size budget exceeded (`skip`), `4` unexpected (`internal_error`). See [docs/USAGE_granum_check.md](docs/USAGE_granum_check.md) for the output schema, Python lossless-integer client snippet, and live worked examples.
 
+### Optional Python helper (stdlib-only, outside the trusted kernel)
+
+Once `granum_check` is built, you can drive it from Python with zero extra dependencies using [python/granum.py](python/granum.py) (`determines`, `endpoints`, `sufficiency`, `refine_to_congruence`):
+
+```sh
+python3 python/demo_rule150.py
+```
+
 ---
 
 ## Architecture, Source Inventory & Direction
@@ -145,6 +153,9 @@ Physical line counts across `rust/src/` (including inline unit tests, comments, 
 ├── examples/
 │   ├── rule150_determines.json      # Rule 150 on 8-cell ring: exact 4-tick population (pass)
 │   └── rule150_endpoints.json       # Rule 150 on 8-cell ring: spurious count-only history (reject)
+├── python/
+│   ├── granum.py                    # Optional stdlib-only CLI client (outside trusted kernel)
+│   └── demo_rule150.py              # Runnable Rule 150 refinement & quotient-sign demo
 ├── rust/
 │   ├── Cargo.toml                   # Zero-dependency `granum_kernel` crate & lints
 │   ├── README.md                    # Crate layout & developer quick reference
